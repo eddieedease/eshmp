@@ -21,17 +21,19 @@ const SFX = { // name: [length, generator, gain, minimum gap s, priority pitch j
   bomb: [2.8, boom(2.8, 62, .3, 1.5), 1.15, .3, 0], shield: [.5, (t, s) => (s.osc(1300 * Math.exp(-t * 5)) + s.noise() * .3) * Math.exp(-t * 7) * .7, .5, .1, 0], death: [1.6, (t, s) => s.saw(420 * Math.exp(-t * 3) + 36) * .4 * Math.exp(-t * 2.4) + s.lp(s.noise(), .28) * 1.8 * Math.exp(-t * 3), .8, .2, 0],
   extend: [1, notes([72, 76, 79, 84, 79, 84, 88], .09, 5, 'sq'), .28, .2, 0], charge: [1, (t, s) => s.saw(90 + 700 * t * t) * t * .4, .24, .2, 0], beam: [1.3, (t, s) => (s.saw(72 + 6 * Math.sin(t * 60)) * .5 + s.lp(s.noise(), .35) * .5) * Math.min(1, t * 40) * Math.exp(-t * 1.6), .5, .1, 0],
   warning: [3, (t, s) => { const u = t % .75; return s.saw(u < .4 ? 520 - 180 * u : 0.01) * (u < .4 ? .45 : 0) * Math.min(1, u * 60); }, .5, 1, 0], roar: [2.2, (t, s) => (s.saw(52 + 26 * Math.sin(t * 2.4) + s.noise() * 26) * .8 + s.lp(s.noise(), .09) * 1.6) * Math.min(1, t * 6) * Math.exp(-t * 1.5), .8, .5, 0],
+  erupt: [.55, (t, s) => s.lp(s.noise(), .05 + .3 * Math.exp(-t * 9)) * 2.6 * Math.min(1, t * 60) * Math.exp(-t * 7), .42, .07, .15], stomp: [.7, boom(.7, 74, .12, 6), .9, .2, .06], flood: [4.5, (t, s) => s.lp(s.noise(), .05 + .22 * Math.min(1, t)) * 2.4 * Math.min(1, t * 1.6) * Math.exp(-Math.max(0, t - 1.4) * 1.1), .9, 1, 0],
   move: [.05, (t, s) => s.osc(980) * Math.exp(-t * 70) * .5, .22, .02, 0], ok: [.35, notes([76, 83, 88], .05, 10, 'sq'), .22, .05, 0], back: [.2, notes([76, 69], .06, 14, 'sq'), .2, .05, 0],
 };
 
 /* ---- Offline music ---- */
-function studio(len) {
-  const c = new OfflineAudioContext(2, Math.ceil(len * SR), SR), out = c.createDynamicsCompressor(); out.threshold.value = -14; out.ratio.value = 5; out.release.value = .12; const g = c.createGain(); g.gain.value = .85; out.connect(g).connect(c.destination);
+function rig(len) {
+  const c = new OfflineAudioContext(2, Math.ceil(len * SR), SR), out = c.createGain(); out.connect(c.destination);
   const nb = c.createBuffer(1, SR, SR), nd = nb.getChannelData(0); for (let i = 0; i < SR; i++) nd[i] = Math.random() * 2 - 1;
   const bus = c.createGain(), dl = c.createDelay(1), fb = c.createGain(), wet = c.createGain(); fb.gain.value = .38; wet.gain.value = .3; bus.connect(out); bus.connect(dl); dl.connect(fb).connect(dl); dl.connect(wet).connect(out);
   const env = (t, a, p, d, node = out) => { const e = c.createGain(); e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(p, t + a); e.gain.exponentialRampToValueAtTime(.0008, t + a + d); e.connect(node); return e; };
   const osc = (type, f, t, d, node, det = 0) => { const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.detune.value = det; o.connect(node); o.start(t); o.stop(t + d + .05); return o; };
   const noise = (t, d, p, type, f, q = .7) => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; s.connect(b).connect(env(t, .001, p, d)); s.start(t, (t * 7.13) % .9); s.stop(t + d + .05); };
+  const sub = (t, m, d, p) => { const e = c.createGain(); e.gain.setValueAtTime(.0001, t); e.gain.linearRampToValueAtTime(p, t + .006); e.gain.setValueAtTime(p, t + d * .85); e.gain.linearRampToValueAtTime(.0001, t + d); e.connect(out); osc('sine', mtof(m), t, d, e); };
   return { c, dl,
     kick(t, p = 1) { const o = osc('sine', 165, t, .3, env(t, .001, p, .26)); o.frequency.exponentialRampToValueAtTime(43, t + .09); noise(t, .012, .3 * p, 'highpass', 3000); },
     snare(t, p = .5) { noise(t, .16, p, 'bandpass', 2100, .6); noise(t, .08, p * .5, 'highpass', 6000); const o = osc('triangle', 230, t, .1, env(t, .001, p * .8, .09)); o.frequency.exponentialRampToValueAtTime(140, t + .08); },
@@ -40,7 +42,46 @@ function studio(len) {
     lead(t, m, d, p = .12, bend = 0) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 4200; f.connect(env(t, .008, p, d * 1.15, bus)); for (const x of [-11, 0, 11]) { const o = osc('sawtooth', mtof(m), t, d * 1.2, f, x); if (bend) { o.frequency.setValueAtTime(mtof(m - bend), t); o.frequency.exponentialRampToValueAtTime(mtof(m), t + .05); } } },
     arp(t, m, d, p = .05) { osc('square', mtof(m), t, d, env(t, .002, p, d, bus), 4); }, pad(t, ms, d, p = .035, cut = 1500) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(cut * .5, t); f.frequency.linearRampToValueAtTime(cut, t + d * .6); const e = c.createGain(); e.gain.setValueAtTime(.0001, t); e.gain.linearRampToValueAtTime(p, t + d * .15); e.gain.setValueAtTime(p, t + d * .8); e.gain.linearRampToValueAtTime(.0001, t + d * 1.08); f.connect(e).connect(bus); for (const m of ms) for (const x of [-8, 8]) osc('sawtooth', mtof(m), t, d * 1.1, f, x); },
     guitar(t, m, d, p = .1) { const w = c.createWaveShaper(), k = new Float32Array(257); for (let i = 0; i < 257; i++) k[i] = Math.tanh((i / 128 - 1) * 9); w.curve = k; const pre = c.createGain(); pre.gain.value = .5; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2900; pre.connect(w).connect(f).connect(env(t, .002, p, d)); osc('sawtooth', mtof(m), t, d, pre); osc('sawtooth', mtof(m + 7), t, d, pre, 5); osc('sawtooth', mtof(m + 12), t, d, pre, -6); },
-    async done(loop) { const b = await c.startRendering(), n = Math.round(loop * SR), o = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: SR }); for (let ch = 0; ch < 2; ch++) { const s = b.getChannelData(ch), d = o.getChannelData(ch); d.set(s.subarray(0, n)); for (let i = n; i < s.length; i++) d[i - n] += s[i]; } return o; } };
+    /** Sub plus detuned saws through a moving filter: the drum and bass growl. */
+    reese(t, m, d, p = .2, lo = 260, hi = 1400, wob = 0) { sub(t, m, d, p * 1.5); const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 5; f.frequency.setValueAtTime(lo, t); if (wob) for (let i = 0; i < wob; i++) { f.frequency.linearRampToValueAtTime(hi, t + d * (i + .45) / wob); f.frequency.linearRampToValueAtTime(lo, t + d * (i + 1) / wob); } else f.frequency.linearRampToValueAtTime(hi, t + d * .8); const e = c.createGain(); e.gain.setValueAtTime(.0001, t); e.gain.linearRampToValueAtTime(p, t + .008); e.gain.setValueAtTime(p, t + d * .88); e.gain.linearRampToValueAtTime(.0001, t + d); f.connect(e).connect(out); for (const x of [-24, -9, 11, 26]) osc('sawtooth', mtof(m + 12), t, d, f, x); },
+    /** Pitched-up break hit: dry, bright, tight. */
+    crack(t, p = .6) { noise(t, .11, p, 'bandpass', 3100, .5); noise(t, .19, p * .35, 'highpass', 5200); const o = osc('triangle', 340, t, .1, env(t, .001, p * .9, .08)); o.frequency.exponentialRampToValueAtTime(185, t + .05); },
+    pluck(t, m, d, p = .1) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 3; f.frequency.setValueAtTime(5200, t); f.frequency.exponentialRampToValueAtTime(700, t + .16); f.connect(env(t, .002, p, d * 1.3, bus)); osc('sawtooth', mtof(m), t, d * 1.3, f, -5); osc('square', mtof(m), t, d * 1.3, f, 6); },
+  };
+}
+/**
+ * Drum and bass engine for the bosses: 4 bars of build while the boss arrives, then the drop.
+ * Two-step and chopped break patterns, rolling reese, and a half-time breakdown before it slams back in.
+ */
+function dnb({ bpm, roots, lead, hook, stab, tribal }) {
+  const q = 60 / bpm, s = q / 4, bars = 36, len = bars * 4 * q, S = studio(len + 2); S.dl.delayTime.value = q * .75;
+  const BRK = [{ k: [0, 10], n: [4, 12], g: [7, 9, 15] }, { k: [0, 2, 10], n: [4, 12], g: [7, 9, 14] }, { k: [0, 10, 11], n: [4, 12], g: [1, 7, 15] }, { k: [0, 6, 10], n: [4, 13], g: [7, 9, 11, 15] }];
+  for (let b = 0; b < bars; b++) { const T = b * 4 * q, build = b < 4, down = b >= 20 && b < 24, drop = !build && !down, r = roots[(b >> 1) % roots.length], P = BRK[b % 4], fill = b % 8 === 3 && !build;
+    if (build) { for (let i = 0; i < 16; i++) if (i % (b < 2 ? 4 : b < 3 ? 2 : 1) === 0) S.crack(T + i * s, .12 + b * .07 + i * .008); S.reese(T, r, 4 * q, .11 + b * .02, 160, 500 + b * 500); if (b === 0) S.crash(T, .3); }
+    if (drop) { P.k.forEach((i) => S.kick(T + i * s, i ? .8 : 1)); P.n.forEach((i) => S.crack(T + i * s, .62)); P.g.forEach((i) => S.crack(T + i * s + s * .08, .16)); for (let i = 0; i < 16; i++) S.hat(T + i * s + (i % 2 ? s * .12 : 0), i % 4 === 2 ? .17 : i % 2 ? .06 : .1, i % 4 === 2 ? .08 : .03); if (fill) for (let i = 10; i < 16; i++) S.crack(T + i * s, .2 + (i - 10) * .07);
+      const B = [[0, 3, 0, 0], [3, 3, 0, 2], [6, 2, 12, 0], [8, 2, 0, 0], [10, 4, b % 4 === 3 ? 1 : 0, 3], [14, 2, b % 2 ? 3 : 7, 0]]; for (const [i, d, o, w] of B) S.reese(T + i * s, r + o, d * s * .96, .17, 240, 1500 + (b % 4) * 350, w); if (b % 8 === 4) S.crash(T, .34); for (const i of stab) S.guitar(T + i * s, r + 12, s * 1.1, .055); }
+    if (down) { S.kick(T, 1); S.crack(T + 8 * s, .6); S.reese(T, r, 4 * q, .15, 140, 900, 4); for (let i = 0; i < 16; i += 2) S.hat(T + i * s, .06); if (b === 23) for (let i = 0; i < 16; i++) S.crack(T + i * s, .1 + i * .028); }
+    if (tribal && !build) for (const [i, m] of [[0, 38], [3, 45], [6, 43], [7, 45], [11, 38], [14, 43]]) S.tom(T + i * s, m, .26); S.pad(T, [r + 24, r + 31, r + 36 + (b % 4 === 3 ? 1 : 0)], 4 * q, down ? .045 : .024, down ? 2200 : 1300); }
+  const play = (M, bar, tr = 0, p = .1, v = 'lead') => M.forEach(([i, m, d]) => S[v](bar * 4 * q + i * s, m + tr, d * s, p, d > 5 ? 2 : 0));
+  for (const b of [2, 8, 10, 14, 26, 30]) play(hook, b, 0, .085, 'pluck'); for (const b of [12, 28, 32]) play(lead, b, 0, .115); play(lead, 20, 0, .09); play(lead, 32, 12, .04); for (const b of [16, 18]) { play(hook, b, 0, .08, 'pluck'); play(hook, b, 12, .035, 'pluck'); } return S.done(len);
+}
+const CHUNK = 4, TAIL = 4;
+/**
+ * Records what a song plays, then renders it in short overlapping chunks. One long offline
+ * context would walk every scheduled note on every block, which gets very slow for a whole song.
+ */
+function studio() {
+  const calls = [], S = { dl: { delayTime: { value: .3 } } };
+  for (const k of ['kick', 'snare', 'hat', 'crash', 'tom', 'bass', 'lead', 'arp', 'pad', 'guitar', 'reese', 'crack', 'pluck']) S[k] = (t, ...a) => { calls.push([k, t, a]); };
+  S.done = async (loop) => {
+    const n = Math.round(loop * SR), sum = [new Float32Array(n), new Float32Array(n)], jobs = []; for (let t = 0; t < loop; t += CHUNK) jobs.push(t);
+    const work = async () => { while (jobs.length) { const t0 = jobs.shift(), R = rig(CHUNK + TAIL); R.dl.delayTime.value = S.dl.delayTime.value; for (const [k, t, a] of calls) if (t >= t0 && t < t0 + CHUNK) R[k](t - t0, ...a); const b = await R.c.startRendering(), at = Math.round(t0 * SR); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch), o = sum[ch]; for (let i = 0; i < d.length; i++) o[(at + i) % n] += d[i]; } } };
+    await Promise.all([work(), work(), work()]);
+    // Glue compressor over the whole mix, with a run-up so the loop point is seamless.
+    const pre = SR >> 1, c = new OfflineAudioContext(2, n + pre, SR), b = c.createBuffer(2, n, SR), src = c.createBufferSource(), cp = c.createDynamicsCompressor(), g = c.createGain(); sum.forEach((d, ch) => b.copyToChannel(d, ch)); src.buffer = b; src.loop = true; cp.threshold.value = -14; cp.ratio.value = 5; cp.release.value = .12; g.gain.value = .85; src.connect(cp).connect(g).connect(c.destination); src.start(0, (n - pre) / SR);
+    const m = await c.startRendering(), o = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: SR }); for (let ch = 0; ch < 2; ch++) o.copyToChannel(m.getChannelData(ch).subarray(pre), ch); return o;
+  };
+  return S;
 }
 const TRI = { m: [0, 3, 7], M: [0, 4, 7] };
 const SONGS = {
@@ -58,14 +99,19 @@ const SONGS = {
     const play = (M, bar, tr = 0, p = .12) => M.forEach(([i, m, d]) => S.lead(bar * 4 * q + i * s, m + tr, d * s, p, d > 4 ? 2 : 0));
     play(M1, 4, 0, .10); play(M1, 8); play(M1, 12); play(M1, 12, -12, .05); play(M2, 16, 0, .13); play(M1, 24); play(M1, 24, 7 - 12, .05); play(M1, 28); play(M1, 28, 12, .045); return S.done(len);
   },
-  /* 178 bpm, E phrygian: chromatic menace, double-kick, siren lead */
-  boss() {
-    const bpm = 178, q = 60 / bpm, s = q / 4, bars = 32, len = bars * 4 * q, S = studio(len + 2); S.dl.delayTime.value = q * .75;
-    const R = [40, 40, 41, 41, 40, 40, 43, 42], R2 = [45, 45, 41, 41, 43, 43, 47, 47]; const L = [[0, 76, 2], [2, 77, 2], [4, 76, 2], [6, 71, 4], [10, 72, 2], [12, 74, 2], [14, 71, 2], [16, 76, 2], [18, 77, 2], [20, 80, 4], [24, 77, 4], [28, 76, 4]], H = [[0, 81, 8], [8, 84, 4], [12, 83, 4], [16, 81, 6], [22, 77, 6], [28, 76, 4], [32, 79, 8], [40, 83, 4], [44, 81, 4], [48, 79, 4], [52, 78, 4], [56, 75, 8]];
+  /* Leviathan: 174 bpm, E phrygian. Cold, mechanical, siren lead. */
+  boss: () => dnb({ bpm: 174, roots: [28, 28, 29, 27, 28, 28, 31, 29], stab: [0, 6, 11], hook: [[0, 76, 1], [2, 77, 1], [4, 76, 1], [6, 71, 2], [9, 72, 1], [11, 74, 1], [14, 71, 2], [16, 76, 1], [18, 77, 1], [20, 80, 2], [23, 77, 1], [25, 76, 2], [28, 74, 2]], lead: [[0, 76, 10], [10, 77, 3], [13, 79, 3], [16, 80, 8], [24, 77, 8], [32, 76, 10], [42, 74, 3], [45, 72, 3], [48, 71, 14]] }),
+  /* Behemoth: 178 bpm, A phrygian dominant. War drums under the break, a snake-charmer hook. */
+  boss2: () => dnb({ bpm: 178, tribal: true, roots: [33, 33, 34, 31, 33, 33, 36, 34], stab: [3, 9, 14], hook: [[0, 69, 1], [1, 70, 1], [2, 73, 2], [4, 74, 1], [5, 73, 1], [6, 70, 2], [9, 69, 1], [11, 70, 1], [12, 73, 3], [16, 76, 2], [18, 77, 1], [19, 76, 1], [20, 74, 2], [22, 73, 1], [24, 70, 2], [27, 73, 1], [29, 69, 3]], lead: [[0, 81, 8], [8, 82, 2], [10, 81, 2], [12, 77, 4], [16, 76, 10], [26, 77, 3], [29, 76, 3], [32, 74, 6], [38, 73, 4], [42, 70, 6], [48, 73, 6], [54, 69, 10]] }),
+  /* The Dry Sea: 146 bpm, E phrygian dominant. Galloping hand drums and a plucked caravan melody. */
+  desert() {
+    const bpm = 146, q = 60 / bpm, s = q / 4, bars = 32, len = bars * 4 * q, S = studio(len + 2); S.dl.delayTime.value = q * .75; const R = [40, 40, 41, 40, 40, 38, 41, 40], R2 = [45, 45, 41, 41, 43, 41, 40, 40];
+    const M1 = [[0, 76, 3], [3, 77, 1], [4, 80, 4], [8, 81, 2], [10, 80, 1], [11, 77, 1], [12, 76, 4], [16, 77, 2], [18, 76, 1], [19, 74, 1], [20, 72, 4], [24, 74, 2], [26, 72, 2], [28, 71, 4], [32, 76, 3], [35, 77, 1], [36, 80, 4], [40, 83, 4], [44, 84, 2], [46, 83, 2], [48, 81, 3], [51, 80, 1], [52, 77, 4], [56, 80, 1], [57, 77, 1], [58, 76, 6]];
+    const M2 = [[0, 81, 10], [10, 83, 2], [12, 84, 4], [16, 83, 6], [22, 81, 2], [24, 80, 8], [32, 77, 6], [38, 80, 2], [40, 81, 4], [44, 77, 4], [48, 76, 14], [64, 84, 8], [72, 86, 4], [76, 84, 4], [80, 83, 6], [86, 80, 2], [88, 77, 8], [96, 81, 4], [100, 80, 4], [104, 77, 4], [108, 74, 4], [112, 76, 16]];
     for (let b = 0; b < bars; b++) { const T = b * 4 * q, sec = b >> 3, r = sec === 2 ? R2[b & 7] : R[b & 7];
-      for (let i = 0; i < 16; i++) { if (sec > 0 ? i % 2 === 0 || i % 8 === 7 : i % 4 === 0) S.kick(T + i * s, i % 4 ? .5 : .85); S.hat(T + i * s, i % 2 ? .05 : .1); S.bass(T + i * s, r - 12 + ([0, 0, 12, 0, 1, 0, 12, 0][i % 8]), s * .9, .28, 1200); } S.snare(T + q, .5); S.snare(T + 3 * q, .5); if (b % 4 === 3) for (let i = 12; i < 16; i++) S.snare(T + i * s, .34);
-      for (const i of [0, 2, 3, 6, 8, 10, 11, 14]) S.guitar(T + i * s, r, s * 1.1, .085); for (let i = 0; i < 16; i++) S.arp(T + i * s, r + 36 + [0, 1, 7, 12, 13, 12, 7, 1][i % 8], s * 1.2, .032); S.pad(T, [r + 12, r + 19, r + 24 + (b % 2)], 4 * q, .036, 1300); if (b % 8 === 0) S.crash(T, .34); }
-    const play = (M, bar, tr = 0, p = .115) => M.forEach(([i, m, d]) => S.lead(bar * 4 * q + i * s, m + tr, d * s, p, d > 5 ? 3 : 0)); for (const b of [4, 6, 8, 10, 12, 14, 24, 26, 28, 30]) play(L, b); for (const b of [12, 14, 28, 30]) play(L, b, 12, .045); play(H, 16, 0, .13); play(H, 20, 0, .13); play(H, 20, -12, .06); return S.done(len);
+      for (const [i, m, p] of [[0, 36, .62], [3, 45, .3], [4, 41, .4], [6, 45, .3], [7, 48, .26], [8, 36, .55], [10, 45, .32], [11, 45, .24], [12, 41, .45], [14, 48, .32], [15, 45, .24]]) S.tom(T + i * s, m, p); S.kick(T, .8); S.kick(T + 8 * s, .7); if (sec) { S.kick(T + 6 * s, .5); S.snare(T + 4 * s, .36); S.snare(T + 12 * s, .4); } for (let i = 0; i < 16; i++) S.hat(T + i * s, i % 4 === 2 ? .12 : i % 2 ? .035 : .06, .03);
+      for (const [i, d, o] of [[0, 2, 0], [3, 1, 0], [4, 2, 0], [7, 1, 12], [8, 2, 0], [11, 1, 0], [12, 2, 7], [14, 2, 1]]) S.bass(T + i * s, r - 12 + o, d * s * .9, .3, sec === 3 ? 1300 : 800); S.pad(T, [r + 12, r + 19, r + 24], 4 * q, .034, sec === 2 ? 2300 : 1200); if (sec > 1) for (const i of [0, 3, 6, 8, 11]) S.guitar(T + i * s, r - 12, s * 1.3, .06); if (sec) for (let i = 0; i < 16; i++) S.pluck(T + i * s, r + 24 + [0, 7, 12, 7, 4, 7, 13, 12][i % 8], s, .026); if (b % 8 === 0) S.crash(T, .26); if (b % 8 === 7) for (let i = 8; i < 16; i++) S.tom(T + i * s, 38 + (i % 4) * 3, .3 + i * .02); }
+    const play = (M, bar, tr = 0, p = .1, v = 'pluck') => M.forEach(([i, m, d]) => S[v](bar * 4 * q + i * s, m + tr, d * s, p, d > 5 ? 1 : 0)); play(M1, 4, 0, .13); play(M1, 8, 0, .14); play(M1, 12, 0, .14); play(M1, 12, 12, .04); play(M2, 16, 0, .115, 'lead'); play(M1, 24, 0, .14); play(M1, 24, -12, .05, 'lead'); play(M1, 28, 0, .1, 'lead'); play(M1, 28, 12, .06); return S.done(len);
   },
   /* 96 bpm: slow tide under the menu */
   title() {
@@ -82,7 +128,9 @@ export class Audio {
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.ctx = new C({ latencyHint: 'interactive' }); c.resume();
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -12; comp.ratio.value = 6; comp.connect(c.destination); this.sfxBus = c.createGain(); this.sfxBus.connect(comp); this.musBus = c.createGain(); this.duck = c.createGain(); this.musBus.connect(this.duck).connect(comp); this.volumes();
     for (const k in SFX) { this.buf[k] = make(c, SFX[k][0], SFX[k][1]); }
-    for (const k of ['title', 'stage', 'boss']) { try { this.song[k] = await SONGS[k](); } catch (e) { console.warn('music render failed', k, e); } if (this.want === k) this.music(k); }
+    const todo = ['title', 'stage', 'boss', 'desert', 'boss2'];
+    while (todo.length) { const k = todo.splice(Math.max(0, todo.indexOf(this.want)), 1)[0]; // whatever should be playing now comes first
+      try { this.song[k] = await SONGS[k](); } catch (e) { console.warn('music render failed', k, e); } if (this.want === k) this.music(k); }
   }
   /** Speed the music up during Mayhem. */
   rate(v) { this.speed = v; if (this.cur) this.cur.s.playbackRate.setTargetAtTime(v, this.ctx.currentTime, .25); }

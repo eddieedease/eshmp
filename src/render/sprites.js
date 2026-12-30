@@ -131,7 +131,7 @@ export class TextBatch extends SpriteBatch {
   constructor(order) {
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512;
     const x = cv.getContext('2d');
-    x.font = "900 96px 'Saira Extra Condensed', 'Arial Narrow', sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = "900 92px 'Deluge Arcade', 'Chakra Petch', sans-serif"; x.textAlign = 'center'; x.textBaseline = 'middle';
     const adv = {};
     [...CH].forEach((c, i) => {
       const cx = (i % 12) * 85 + 42, cy = ((i / 12) | 0) * 125 + 64;

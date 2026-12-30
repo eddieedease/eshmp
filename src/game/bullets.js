@@ -8,26 +8,29 @@ const MAX = 2600;
 /** Enemy bullets, structure-of-arrays with swap-remove. */
 export class Bullets {
   constructor() {
-    for (const k of ['x', 'y', 'ang', 'spd', 'to', 'acc', 'av', 'avt', 't']) this[k] = new Float32Array(MAX);
-    this.type = new Uint8Array(MAX); this.gz = new Uint8Array(MAX); this.col = new Array(MAX); this.n = 0;
+    for (const k of ['x', 'y', 'ang', 'spd', 'to', 'acc', 'av', 'avt', 't', 'life', 'hold', 'to2', 'acc2']) this[k] = new Float32Array(MAX);
+    this.type = new Uint8Array(MAX); this.gz = new Uint8Array(MAX); this.mode = new Uint8Array(MAX); this.col = new Array(MAX); this.n = 0;
   }
-  add(x, y, ang, spd, type = 0, col = COL.PINK, { to = spd, acc = 0, av = 0, avt = 99 } = {}) {
+  add(x, y, ang, spd, type = 0, col = COL.PINK, { to = spd, acc = 0, av = 0, avt = 99, life = 14, hold = 0, to2 = 0, acc2 = 0, aim = false, down = false } = {}) {
     if (this.n >= MAX) return;
     const i = this.n++;
     this.x[i] = x; this.y[i] = y; this.ang[i] = ang; this.spd[i] = spd; this.to[i] = to; this.acc[i] = acc; this.av[i] = av; this.avt[i] = avt; this.t[i] = 0; this.type[i] = type; this.col[i] = col; this.gz[i] = 0;
+    this.life[i] = life; this.hold[i] = hold; this.to2[i] = to2; this.acc2[i] = acc2; this.mode[i] = aim ? 1 : down ? 2 : 0;
   }
   kill(i) {
     const j = --this.n; if (i === j) return;
-    for (const k of ['x', 'y', 'ang', 'spd', 'to', 'acc', 'av', 'avt', 't', 'type', 'gz', 'col']) this[k][i] = this[k][j];
+    for (const k of ['x', 'y', 'ang', 'spd', 'to', 'acc', 'av', 'avt', 't', 'life', 'hold', 'to2', 'acc2', 'mode', 'type', 'gz', 'col']) this[k][i] = this[k][j];
   }
-  update(dt, H) {
+  update(dt, H, px = 0, py = 0) {
     const X = 262, Y = H / 2 + 24;
     for (let i = this.n - 1; i >= 0; i--) {
       this.t[i] += dt;
+      // Second stage: a hanging bullet wakes up, turns towards the player (or straight down) and goes.
+      if (this.hold[i] && this.t[i] > this.hold[i]) { this.hold[i] = 0; this.to[i] = this.to2[i]; this.acc[i] = this.acc2[i]; if (this.mode[i]) this.ang[i] = this.mode[i] === 1 ? Math.atan2(py - this.y[i], px - this.x[i]) : -Math.PI / 2; }
       if (this.acc[i]) { const d = this.to[i] - this.spd[i]; this.spd[i] += clamp(d, -this.acc[i] * dt, this.acc[i] * dt); }
       if (this.av[i] && this.t[i] < this.avt[i]) this.ang[i] += this.av[i] * dt;
       const x = this.x[i] += Math.cos(this.ang[i]) * this.spd[i] * dt, y = this.y[i] += Math.sin(this.ang[i]) * this.spd[i] * dt;
-      if (x < -X || x > X || y < -Y || y > Y + 60 || this.t[i] > 14) this.kill(i);
+      if (x < -X || x > X || y < -Y || y > Y + 60 || this.t[i] > this.life[i]) this.kill(i);
     }
   }
   radius(i) { return SHAPE[this.type[i]][2]; }

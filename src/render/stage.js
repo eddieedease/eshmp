@@ -2,26 +2,36 @@ import * as THREE from 'three';
 import { rng, damp } from '../core/util.js';
 import { noiseTex, waveTex } from './noise.js';
 import { TILT } from './models.js';
+import { buildDesert } from './desert.js';
 
 const LEN = 2300, DEPTH = -430;
 
-/** Four acts of the stage. Everything visual lerps between these. */
+/** Acts: 0-3 are the Drowned Capital, 4-7 the Dry Sea. Everything visual lerps between neighbours. */
 const ACTS = [
   { deep: [.004, .045, .055], shal: [.02, .16, .16], sky: [.42, .40, .36], sun: [2.6, 1.5, .75], fog: [.17, .22, .21], win: [1.5, .75, .28], dens: .16, storm: 0, glow: .1 },   // open sea, dawn
   { deep: [.004, .038, .048], shal: [.02, .14, .13], sky: [.50, .37, .24], sun: [3.0, 1.45, .55], fog: [.22, .19, .15], win: [1.7, .8, .26], dens: .95, storm: 0, glow: 1 },  // drowned downtown
   { deep: [.004, .024, .036], shal: [.015, .08, .10], sky: [.24, .25, .30], sun: [1.6, .8, .5], fog: [.10, .12, .15], win: [1.8, .5, .16], dens: .72, storm: .45, glow: .7 }, // harbour, weather turning
   { deep: [.010, .012, .022], shal: [.07, .05, .07], sky: [.22, .13, .15], sun: [1.6, .4, .28], fog: [.085, .055, .075], win: [2.0, .25, .1], dens: .22, storm: 1, glow: .25 }, // the maelstrom
+  { sky: [.50, .60, .66], sun: [1.75, 1.38, .92], fog: [.52, .43, .33], sandA: [.27, .155, .085], sandB: [.40, .27, .155], salt: 1, seep: .10, dust: .10, key: [1, .93, .80, 2.7], rimc: [.95, .62, .36] },  // salt flats, high morning sun
+  { sky: [.42, .40, .46], sun: [1.95, 1.12, .52], fog: [.50, .30, .17], sandA: [.26, .13, .065], sandB: [.40, .225, .11], salt: .45, seep: .15, dust: .20, key: [1, .82, .58, 2.8], rimc: [.55, .5, .8] },   // ship graveyard, gold hour
+  { sky: [.34, .20, .13], sun: [.95, .46, .18], fog: [.36, .165, .07], sandA: [.24, .105, .045], sandB: [.36, .17, .075], salt: 0, seep: .1, dust: 1, key: [1, .70, .42, 2.5], rimc: [.9, .4, .2] },          // the red wind
+  { sky: [.17, .16, .34], sun: [.62, .24, .30], fog: [.13, .075, .165], sandA: [.17, .095, .11], sandB: [.27, .165, .17], salt: 1, seep: 1.5, dust: .12, deep: [.004, .07, .10], shal: [.03, .30, .32], glow: .6, key: [.92, .72, .84, 2.5], rimc: [.2, .8, 1] },      // the reservoir at dusk
 ];
+// Fill in what one world does not define, so blending across the coastline never jumps.
+for (const [i, a] of ACTS.entries()) { const sea = i < 4, s = a.storm || 0; for (const [k, v] of Object.entries(sea ? { ...pickDry(ACTS[4]), key: [1, .84 - s * .1, .68 + s * .06, 3.1 - s * .7], rimc: [.35 + s * .6, .7 - s * .45, .78 - s * .45] } : pickSea(ACTS[3]))) a[k] ??= v; }
+function pickDry({ sandA, sandB, salt, seep }) { return { sandA, sandB, salt, seep, dust: 0 }; }
+function pickSea({ deep, shal, win, glow }) { return { deep, shal, win, glow, storm: 0, dens: 0 }; }
 
 const HASH = `float h1(float n){ return fract(sin(n*127.1)*43758.5453); }`;
 
 export class Stage {
   constructor(rc) {
-    this.rc = rc; this.scroll = 0; this.speed = 150; this.targetSpeed = 150; this.act = 0; this.actTo = 0; this.t = 0; this.vortex = 0; this.vortexTo = 0; this.bolt = 0; this.boltT = 5; this.px = 0;
+    this.rc = rc; this.accel = .8; this.scroll = 0; this.speed = 150; this.targetSpeed = 150; this.act = 0; this.actTo = 0; this.t = 0; this.vortex = 0; this.vortexTo = 0; this.bolt = 0; this.boltT = 5; this.px = 0;
     const g = this.group = new THREE.Group(); g.position.z = DEPTH; g.rotation.x = TILT; rc.scene.add(g);
     this.u = {
       uS: { value: 0 }, uT: { value: 0 }, uDeep: { value: new THREE.Color() }, uShal: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uFog: { value: new THREE.Color() }, uWin: { value: new THREE.Color() },
-      uCuts: { value: new THREE.Vector3(1e9, 1e9, 1e9) }, uDens: { value: new THREE.Vector4(...ACTS.map((a) => a.dens)) }, uGlow: { value: 0 }, uV: { value: 0 }, uBolt: { value: 0 }, uStorm: { value: 0 }, uOff: { value: 0 },
+      uCuts: { value: new THREE.Vector3(1e9, 1e9, 1e9) }, uDens: { value: new THREE.Vector4(...ACTS.slice(0, 4).map((a) => a.dens)) }, uGlow: { value: 0 }, uV: { value: 0 }, uBolt: { value: 0 }, uStorm: { value: 0 }, uOff: { value: 0 },
+      uShore: { value: 1e9 }, uCut2: { value: new THREE.Vector3(1e9, 1e9, 1e9) }, uDust: { value: 0 }, uSalt: { value: 1 }, uSeep: { value: 0 }, uSandA: { value: new THREE.Color() }, uSandB: { value: new THREE.Color() },
       nz: { value: noiseTex() }, wv: { value: waveTex() },
     };
     // Lights for the gameplay layer
@@ -37,8 +47,10 @@ export class Stage {
   makeWater() {
     const m = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false,
       vertexShader: `varying vec2 vP; varying vec3 vW; void main(){ vP=position.xy; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-      fragmentShader: `varying vec2 vP; varying vec3 vW; uniform sampler2D wv,nz; uniform float uS,uT,uGlow,uV,uBolt,uStorm,uOff; uniform vec3 uDeep,uShal,uSky,uSun,uFog;
+      fragmentShader: `varying vec2 vP; varying vec3 vW; uniform sampler2D wv,nz; uniform float uS,uT,uGlow,uV,uBolt,uStorm,uOff,uShore; uniform vec3 uDeep,uShal,uSky,uSun,uFog;
+        float shoreEdge(vec2 p){ return p.y+700.+uS-uShore+(texture2D(nz,vec2(p.x*.0016,.3)).r-.5)*420.+(texture2D(nz,(p+vec2(0.,uS))*.011).r-.5)*50.; }
         void main(){
+          float edge=shoreEdge(vP); if(edge>0.) discard;
           vec2 p=vP; vec2 vc=vP-vec2(0.,210.); float vr=length(vc)+1.; float sw=uV*smoothstep(900.,60.,vr);
           if(uV>.001){ float a=sw*(2.6*log(900./vr)); float cs=cos(a),sn=sin(a); p=mix(p,mat2(cs,sn,-sn,cs)*vc,min(1.,uV)); float rot=uT*.25*uV; cs=cos(rot);sn=sin(rot); p=mat2(cs,sn,-sn,cs)*p; }
           p.y+=uS;
@@ -61,6 +73,7 @@ export class Stage {
           col+=(uSky*.7+.12)*foam*texture2D(nz,p*.03).r;
           col=mix(col,vec3(.002,.001,.004),uV*smoothstep(170.,20.,vr)*.95); col+=vec3(1.3,.12,.08)*uV*exp(-abs(vr-120.)/70.)*(.10+.10*sin(uT*2.));
           col+=vec3(.5,.55,.8)*uBolt*(.12+fr);
+          float surf=smoothstep(-210.,0.,edge); col+=(uSky*.8+uSun*.12+.10)*surf*smoothstep(.42,.62,texture2D(nz,vec2(p.x*.008,edge*.013-uT*.22)).r+surf*.22)*.8;
           float dist=length(cameraPosition-vW)-uOff; col=mix(col,uFog,smoothstep(1150.,2150.,dist)*.92);
           gl_FragColor=vec4(col,mix(.80,1.,max(uV*sw,clamp(fr,0.,1.))));
         }` });
@@ -82,15 +95,15 @@ export class Stage {
   }
 
   build(q) {
-    this.dyn?.forEach((m) => { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); });
-    this.dyn = [];
+    for (const l of [this.dyn, this.dry]) l?.forEach((m) => { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); });
+    this.dyn = []; this.dry = buildDesert(this, q);
     const r = rng(1999);
     const cityMat = (flip) => new THREE.ShaderMaterial({ uniforms: this.u, side: flip ? THREE.BackSide : THREE.FrontSide,
-      vertexShader: `attribute vec4 iA,iB; uniform float uS,uT; uniform vec3 uCuts; uniform vec4 uDens; varying vec3 vL,vN,vW; varying float vSd,vH; ${HASH}
+      vertexShader: `attribute vec4 iA,iB; uniform float uS,uT,uShore; uniform vec3 uCuts; uniform vec4 uDens; varying vec3 vL,vN,vW; varying float vSd,vH; ${HASH}
         void main(){
           float c=floor((uS-iA.y+${(LEN / 2 + 250).toFixed(1)})/${LEN.toFixed(1)}); float ly=iA.y-uS+c*${LEN.toFixed(1)}; float D=uS+ly+700.; float sd=h1(iB.w+c*3.17);
           float dn=D<uCuts.x?uDens.x:D<uCuts.y?uDens.y:D<uCuts.z?uDens.z:uDens.w;
-          float on=step(h1(iB.w*1.7+c),dn); vec3 dim=vec3(iB.xy,iB.z*mix(.55,1.25,sd)); float lane=smoothstep(330.,120.,abs(iA.x)); dim.z=mix(dim.z,min(dim.z,46.),lane);
+          float on=step(h1(iB.w*1.7+c),dn)*step(D,uShore-330.); vec3 dim=vec3(iB.xy,iB.z*mix(.55,1.25,sd)); float lane=smoothstep(330.,120.,abs(iA.x)); dim.z=mix(dim.z,min(dim.z,46.),lane);
           vec3 p=position*dim; float lean=(sd-.5)*.22*step(.55,h1(iB.w+9.)); p.x+=p.z*lean; p.z-=6.; vL=p; vH=dim.z; vN=normal; ${flip ? 'p.z=-p.z; p.x+=sin(p.z*.13+uT*2.2+iB.w)*3.; vN.z=-vN.z;' : ''}
           p*=on; vSd=sd; vec4 w=modelMatrix*vec4(p+vec3(iA.x,ly,on<.5?-900.:0.),1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
       fragmentShader: `uniform vec3 uSky,uSun,uFog,uWin,uDeep; uniform float uT,uBolt,uOff; uniform sampler2D nz; varying vec3 vL,vN,vW; varying float vSd,vH; ${HASH}
@@ -130,7 +143,7 @@ export class Stage {
       const A = new Float32Array(arr.length * 4), B = new Float32Array(arr.length * 4); arr.forEach((a, i) => { A.set([a[2], a[0], a[1], a[6]], i * 4); B.set([a[3], a[4], a[5], a[6]], i * 4); });
       g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4)); g.instanceCount = arr.length;
       const m = new THREE.ShaderMaterial({ uniforms: this.u,
-        vertexShader: `attribute vec4 iA,iB; uniform float uS; uniform vec3 uCuts; varying vec3 vL,vN,vW; varying float vId; void main(){ float c=floor((uS-iA.y+${(LEN / 2 + 250).toFixed(1)})/${LEN.toFixed(1)}); float ly=iA.y-uS+c*${LEN.toFixed(1)}; float D=uS+ly+700.; float on=step(uCuts.x+150.,D)*step(D,uCuts.z-100.);
+        vertexShader: `attribute vec4 iA,iB; uniform float uS,uShore; uniform vec3 uCuts; varying vec3 vL,vN,vW; varying float vId; void main(){ float c=floor((uS-iA.y+${(LEN / 2 + 250).toFixed(1)})/${LEN.toFixed(1)}); float ly=iA.y-uS+c*${LEN.toFixed(1)}; float D=uS+ly+700.; float on=step(uCuts.x+150.,D)*step(D,uCuts.z-100.)*step(D,uShore-330.);
           vec3 p=position*iB.xyz; vL=p+vec3(iA.x,0.,0.); vN=normal; vId=iB.y; p*=on; vec4 w=modelMatrix*vec4(p+vec3(iA.x,ly,iA.z-(1.-on)*900.),1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
         fragmentShader: `uniform vec3 uSky,uSun,uFog; uniform float uT,uBolt,uOff; uniform sampler2D nz; varying vec3 vL,vN,vW; varying float vId; void main(){ float n=texture2D(nz,vL.xy*.02).r; vec3 b=vec3(.10,.095,.09)*(.6+n*.8); float s=max(dot(vN,normalize(vec3(-.45,.55,.6))),0.); vec3 c=b*(uSky*1.2+uSun*s*.7+uBolt*2.);
           if(vN.z>.5&&vId>30.){ c*=.6; c+=vec3(.35,.3,.2)*step(abs(abs(vL.y)-.2),.35)*step(.5,fract(vL.x/22.))*.6; float car=step(.93,fract(vL.x/90.+uT*.0)); c+=vec3(1.4,.6,.15)*step(.985,fract(vL.x/64.))*step(14.,abs(vL.y)); }
@@ -142,7 +155,7 @@ export class Stage {
       g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(B, 4)); g.instanceCount = n;
       const m = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, vertexShader: `attribute vec4 iA,iB; uniform float uS; varying vec2 vUv; varying float vS,vA; void main(){ vUv=position.xy*2.; vS=iA.w; vA=iB.w; float y=mod(iA.y-uS*iB.z,2400.)-900.; gl_Position=projectionMatrix*modelViewMatrix*vec4(iA.x+position.x*iB.x,y+position.y*iB.y,iA.z,1.); }`,
         fragmentShader: `varying vec2 vUv; varying float vS,vA; uniform sampler2D nz; uniform vec3 uSky,uSun,uFog; uniform float uT,uStorm,uBolt; void main(){ float d=length(vUv); if(d>1.) discard; float n=texture2D(nz,vUv*vec2(.3,.18)+vS*7.+uT*.004).r*.65+texture2D(nz,vUv*vec2(.8,.5)-vS*3.).r*.35; float a=smoothstep(.35,.95,(1.-d)*.9+(n-.5)*1.2)*vA*(.55+uStorm*.5); vec3 c=mix(uFog*1.3,uSky*1.1+uSun*.10,n)+uBolt*vec3(.6,.7,1.); gl_FragColor=vec4(c,a*.75); }` });
-      const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.renderOrder = -5; this.group.add(me); this.dyn.push(me); }
+      const me = new THREE.Mesh(g, m); me.frustumCulled = false; me.renderOrder = -5; me.sky = true; this.group.add(me); this.dyn.push(me); }
     // Rain
     { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, 0, 0, .5, 0, 0, .5, 1, 0, -.5, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const n = q.rain, A = new Float32Array(n * 4); for (let i = 0; i < n; i++) A.set([(r() - .5) * 1700, r() * 1300, -150 + r() * 260, .7 + r() * .8], i * 4);
       g.setAttribute('iA', new THREE.InstancedBufferAttribute(A, 4)); g.instanceCount = n;
@@ -152,26 +165,30 @@ export class Stage {
     if (q.shadow) { this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
   }
 
-  reset() { this.scroll = 0; this.act = this.actTo = 0; this.vortex = this.vortexTo = 0; this.speed = this.targetSpeed = 150; this.u.uCuts.value.set(1e9, 1e9, 1e9); this.apply(0); }
-  /** Start the next act; scenery changes at the horizon and flows in, colours ease over. */
-  setAct(i) { const v = this.u.uCuts.value, D = this.scroll + 1500; if (i === 1) v.x = D; if (i === 2) v.y = D; if (i === 3) v.z = D; this.actTo = i; if (i === 3) this.vortexTo = 1; }
-  jump(i) { const v = this.u.uCuts.value; v.set(i > 0 ? 0 : 1e9, i > 1 ? 0 : 1e9, i > 2 ? 0 : 1e9); this.act = this.actTo = i; this.vortex = this.vortexTo = i === 3 ? 1 : 0; this.apply(i); }
+  reset(act = 0) { this.scroll = 0; this.speed = this.targetSpeed = 150; this.accel = .8; this.jump(act); }
+  /** Start the next act; scenery changes at the horizon and flows in, colours ease over. Act 4 brings in the coastline and the desert behind it. */
+  setAct(i) { const v = this.u.uCuts.value, w = this.u.uCut2.value, D = this.scroll + 1500; if (i === 1) v.x = D; if (i === 2) v.y = D; if (i === 3) v.z = D; if (i === 4) { this.u.uShore.value = this.scroll + 4500; w.set(1e9, 1e9, 1e9); } if (i === 5) w.x = D; if (i === 6) w.y = D; if (i === 7) w.z = D; this.actTo = i; this.actRate = i === 4 ? 1 / 4.5 : 1 / 7; this.vortexTo = i === 3 ? 1 : 0; }
+  jump(i) { const v = this.u.uCuts.value, w = this.u.uCut2.value; v.set(i > 0 ? 0 : 1e9, i > 1 ? 0 : 1e9, i > 2 ? 0 : 1e9); w.set(i > 4 ? 0 : 1e9, i > 5 ? 0 : 1e9, i > 6 ? 0 : 1e9); this.u.uShore.value = i > 3 ? -1e6 : 1e9; this.flooding = false; this.u.uDens.value.w = ACTS[3].dens; this.act = this.actTo = i; this.vortex = this.vortexTo = i === 3 ? 1 : 0; this.apply(i); }
+  /** The sea comes home: water rushes up the field from behind the player. */
+  flood() { this.flooding = true; this.u.uShore.value = this.scroll - 500; this.u.uCuts.value.set(0, 0, 0); this.u.uDens.value.w = 0; }
 
   apply(a) {
-    const i = Math.min(2, Math.floor(a)), k = a - i, A = ACTS[i], B = ACTS[i + 1], u = this.u;
-    for (const [n, key] of [['uDeep', 'deep'], ['uShal', 'shal'], ['uSky', 'sky'], ['uSun', 'sun'], ['uFog', 'fog'], ['uWin', 'win']]) u[n].value.setRGB(...A[key].map((v, j) => v + (B[key][j] - v) * k));
-    u.uGlow.value = A.glow + (B.glow - A.glow) * k; u.uStorm.value = A.storm + (B.storm - A.storm) * k;
-    const s = u.uStorm.value; this.sun.color.setRGB(1, .84 - s * .1, .68 + s * .06); this.sun.intensity = 3.1 - s * .7; this.rim.color.setRGB(.35 + s * .6, .7 - s * .45, .78 - s * .45);
+    const i = Math.min(ACTS.length - 2, Math.floor(a)), k = a - i, A = ACTS[i], B = ACTS[i + 1], u = this.u, mix = (key) => A[key].map((v, j) => v + (B[key][j] - v) * k), one = (key) => A[key] + (B[key] - A[key]) * k;
+    for (const [n, key] of [['uDeep', 'deep'], ['uShal', 'shal'], ['uSky', 'sky'], ['uSun', 'sun'], ['uFog', 'fog'], ['uWin', 'win'], ['uSandA', 'sandA'], ['uSandB', 'sandB']]) u[n].value.setRGB(...mix(key));
+    u.uGlow.value = one('glow'); u.uStorm.value = one('storm'); u.uDust.value = one('dust'); u.uSalt.value = one('salt'); u.uSeep.value = one('seep');
+    const c = mix('key'); this.sun.color.setRGB(c[0], c[1], c[2]); this.sun.intensity = c[3]; this.rim.color.setRGB(...mix('rimc'));
   }
 
   update(dt, playerX = 0) {
-    this.t += dt; this.speed = damp(this.speed, this.targetSpeed, .8, dt); this.scroll += this.speed * dt;
-    if (Math.abs(this.act - this.actTo) > .001) { const d = this.actTo - this.act; this.act += Math.sign(d) * Math.min(Math.abs(d), dt / 7); this.apply(this.act); }
+    this.t += dt; this.speed = damp(this.speed, this.targetSpeed, this.accel, dt); this.scroll += this.speed * dt;
+    if (Math.abs(this.act - this.actTo) > .001) { const d = this.actTo - this.act; this.act += Math.sign(d) * Math.min(Math.abs(d), dt * (this.actRate || 1 / 7)); this.apply(this.act); }
     this.vortex = damp(this.vortex, this.vortexTo, .35, dt); this.px = damp(this.px, playerX, 3, dt);
     this.group.position.x = -this.px * .10; this.group.rotation.y = this.px * .00012;
     const u = this.u, st = u.uStorm.value;
     this.bolt *= Math.exp(-dt * 6); if (st > .6 && (this.boltT -= dt) < 0) { this.boltT = 3 + Math.random() * 7; this.bolt = .5 + Math.random() * .5; }
     u.uOff.value = this.rc.camDist - 879; /* fog is tuned for the landscape camera distance */ u.uS.value = this.scroll; u.uT.value = this.t; u.uV.value = this.vortex; u.uBolt.value = this.bolt * (Math.sin(this.t * 50) > -.3 ? 1 : .3);
+    if (this.flooding) u.uShore.value += (this.speed + 620) * dt;
+    const sh = u.uShore.value - this.scroll, sea = sh > -450, dry = sh < 2500; this.water.visible = sea; for (const m of this.dyn) m.visible = m.sky || sea; for (const m of this.dry) m.visible = dry;
     this.rain.visible = st > .3;
   }
 }

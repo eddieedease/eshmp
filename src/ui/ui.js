@@ -1,8 +1,12 @@
 import { SLOTS, SEG } from '../game/player.js';
 import { DIFFS } from '../game/game.js';
+import { LEVELS } from '../game/campaign.js';
 
 const $ = (s) => document.querySelector(s), fmt = (n) => Math.round(n).toLocaleString('en-US');
 const Q = ['auto', 'low', 'medium', 'high', 'ultra'], SHAKE = ['Off', 'Low', 'Full'];
+
+/** The Halcyon from above, for the lives counter. */
+const SHIP = '<svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#f1ebdc" d="M16 1l2.6 9 .8 5L30 21v3l-10.600 1.200L18.500 29h-5l-.9-3.800L2 24v-3l10.600-6 .8-5z"/><path fill="#ff3b3f" d="M12.600 15L6 22.500l6.600 1zM19.400 15l6.600 7.500-6.600 1zM2 16h1.800v9H2zM28.200 16H30v9h-1.800z"/><path fill="#123543" d="M16 8l1.500 5v4h-3v-4z"/><path fill="#59e6ff" d="M14 29h4l-2 3z"/></svg>';
 
 /** DOM HUD and menus. HUD nodes are only touched when their value changes. */
 export class UI {
@@ -18,8 +22,8 @@ export class UI {
   /* ---- HUD ---- */
   frame(g) {
     const P = g.player, L = P.lv; g.shown += (g.score - g.shown) * .25; if (g.score - g.shown < 5) g.shown = g.score; const T = (id) => (v) => { $(id).textContent = v; };
-    this.set('sc', fmt(g.shown), T('#h-score')); const hi = Math.max(this.app.save.data.hi[g.diffKey] || 0, g.score); this.set('hi', fmt(hi), T('#h-hi')); this.set('df', g.diff.name, T('#h-diff'));
-    this.set('lv', Math.max(0, P.lives), (v) => T('#h-lives')(v > 5 ? '▲×' + v : '▲'.repeat(v) || '—'));
+    this.set('sc', fmt(g.shown), T('#h-score')); const hi = Math.max(this.app.save.data.hi[g.diffKey] || 0, g.score); this.set('hi', fmt(hi), T('#h-hi')); this.set('df', g.diff.name, T('#h-diff')); this.set('st', g.lvlI, (v) => T('#h-stage')(`${v + 1} — ${LEVELS[v].name}`));
+    this.set('lv', Math.max(0, P.lives), (v) => { const e = $('#h-lives'); e.innerHTML = v > 5 ? `${SHIP}<span>×${v}</span>` : SHIP.repeat(v) || '—'; e.setAttribute('aria-label', `${v} ships left`); });
     SLOTS.forEach((s, i) => { if (!(s.id in L)) return; this.set('m' + s.id, L[s.id], (v, p) => this.li[i].forEach((li) => { li.querySelectorAll('.pips i').forEach((e, j) => e.classList.toggle('on', j < v)); li.classList.toggle('max', v >= s.max); if (p !== undefined && v > p) { li.classList.remove('pop'); void li.offsetWidth; li.classList.add('pop'); } })); });
     const lit = P.lit, may = P.brk, ult = may === 1 && P.gauge2 >= 1, scale = (sel, v) => { $(sel).style.transform = `scaleX(${v / 300})`; };
     this.set('cur', lit, (v) => this.li.forEach((r, i) => r.forEach((e) => e.classList.toggle('cur', i === v))));
@@ -45,6 +49,8 @@ export class UI {
       el.querySelector('.dots').innerHTML = v.i < 0 ? '' : Array.from({ length: v.n }, (_, i) => `<i class="${i <= v.i ? 'on' : ''}"></i>`).join(''); if (v.hl) document.querySelectorAll(v.hl).forEach((e) => e.classList.add('hl'));
     });
   }
+  /** Between-level score card; call without arguments to dismiss it. */
+  tally(title, rows) { const el = $('#tally'); el.hidden = !title; el.innerHTML = title ? `<h3>${title}</h3>` + rows.map(([a, b, c], i) => `<p style="animation-delay:${.45 + i * .55}s"><span>${a}</span><em>${b}</em><b>${c ? '+' + fmt(c) : '—'}</b></p>`).join('') : ''; }
   clearHud() { $('#banner').replaceChildren(); $('#warning').hidden = true; }
 
   /* ---- Menus ---- */
@@ -62,13 +68,18 @@ export class UI {
 
   title(i = 0) {
     const s = this.app.save.data, D = Object.keys(DIFFS), H = { novice: 'Slower, thinner patterns and five ships.', arcade: 'The intended experience.', unlimited: 'Far more bullets. Enemies fire back when destroyed.' };
-    this.open('title', `<div><h1 class="logo"><span class="s">Scarlet</span><span class="d">Deluge</span></h1><p class="tag">The sea took the capital. Something in it is still building warships.</p><div class="list"></div><p class="hint"></p></div>`, [
+    this.open('title', `<div><h1 class="logo"><span class="s">Scarlet</span><span class="d">Deluge</span></h1><p class="tag">The sea took the capital. Something is taking the sea.</p><div class="list"></div><p class="hint"></p></div>`, [
       { t: 'START', h: 'Take the Halcyon out over the drowned capital.', go: () => this.app.play() },
       { t: 'MODE', val: () => DIFFS[s.diff].name + (s.hi[s.diff] ? ` · ${fmt(s.hi[s.diff])}` : ''), adj: (d) => { s.diff = D[(D.indexOf(s.diff) + d + 3) % 3]; this.items[1].h = H[s.diff]; }, h: H[s.diff] },
       { t: 'OPTIONS', h: 'Graphics quality, volume and controls.', go: () => this.options(() => this.title(2)) },
       { t: 'HOW TO PLAY', h: 'Lock-on, the power bar and Mayhem.', go: () => this.how(() => this.title(3)) },
       ...(this.app.canFull ? [{ t: 'FULLSCREEN', h: 'Toggle fullscreen. On a keyboard, press F at any time.', go: () => this.app.fullscreen(true) }] : []),
     ]); this.sel(i, true);
+  }
+  /** Secret level select; see the README for how to open it. */
+  secret() {
+    this.app.audio.play('ready'); const back = () => this.title(), pick = LEVELS.flatMap((L, i) => [{ t: `${i + 1} ${L.name}`, h: 'Start at the beginning of this level.', go: () => this.app.play({ level: i }) }, { t: `${i + 1} BOSS: ${L.boss}`, h: 'Straight to the boss, with upgrades to match.', go: () => this.app.play({ level: i, boss: true }) }]);
+    this.open('sheet', '<div class="card"><h2>Level select</h2><p>Uses the mode picked on the title screen. Scores from here are not saved.</p><div class="list"></div><p class="hint"></p></div>', [...pick, { t: 'BACK', go: back }], back);
   }
   options(back) {
     const s = this.app.save.data, rng = (k, a, b) => (d) => { s[k] = Math.max(a, Math.min(b, s[k] + d)); }, tog = (k) => () => { s[k] = !s[k]; }, bar = (v) => '▮'.repeat(v) + '▯'.repeat(10 - v), on = (v) => (v ? 'On' : 'Off');
@@ -87,15 +98,15 @@ export class UI {
       <table><tr><th></th><th>Keyboard</th><th>Controller</th><th>Touch</th></tr><tr><td>Move</td><td>Arrows / WASD</td><td>Stick / D-pad</td><td>Drag anywhere</td></tr><tr><td>Shot</td><td>J</td><td>A</td><td>Automatic</td></tr><tr><td>Focus</td><td>K</td><td>X / RB / RT</td><td>Button or 2nd finger</td></tr><tr><td>Bank</td><td>L</td><td>B / Y / LB / LT</td><td>Button</td></tr><tr><td>Fullscreen</td><td>F</td><td>Options</td><td>Corner icon</td></tr></table>
       <p>Only the small dot in the middle of your ship can be hit.</p><div class="list"></div></div>`, [{ t: 'BACK', go: back }], back);
   }
-  pause() { const back = () => this.app.resume(); this.open('sheet', `<div class="card"><h2>Paused</h2><div class="list"></div></div>`, [{ t: 'RESUME', go: back }, { t: 'OPTIONS', go: () => this.options(() => this.pause()) }, { t: 'HOW TO PLAY', go: () => this.how(() => this.pause()) }, { t: 'RESTART', go: () => this.app.play() }, { t: 'QUIT TO TITLE', go: () => this.app.toTitle() }], back); }
+  pause() { const back = () => this.app.resume(); this.open('sheet', `<div class="card"><h2>Paused</h2><div class="list"></div></div>`, [{ t: 'RESUME', go: back }, { t: 'OPTIONS', go: () => this.options(() => this.pause()) }, { t: 'HOW TO PLAY', go: () => this.how(() => this.pause()) }, { t: 'RESTART', go: () => this.app.play(this.app.from) }, { t: 'QUIT TO TITLE', go: () => this.app.toTitle() }], back); }
   gameOver() {
-    const g = this.app.game, it = []; this.record(g); if (g.credits > 0) it.push({ t: `CONTINUE (${g.credits} LEFT)`, go: () => { this.close(); g.continue_(); } }); it.push({ t: 'RESTART', go: () => this.app.play() }, { t: 'QUIT TO TITLE', go: () => this.app.toTitle() });
-    setTimeout(() => this.open('sheet', `<div class="card"><h2>Lost at sea</h2><p>Score ${fmt(g.score)}. ${g.credits > 0 ? 'Continuing resets your score but keeps part of your power.' : 'No continues left.'}</p><div class="list"></div></div>`, it), 700);
+    const g = this.app.game, it = []; this.record(g); if (g.credits > 0) it.push({ t: `CONTINUE (${g.credits} LEFT)`, go: () => { this.close(); g.continue_(); } }); it.push({ t: 'RESTART', go: () => this.app.play(this.app.from) }, { t: 'QUIT TO TITLE', go: () => this.app.toTitle() });
+    setTimeout(() => this.open('sheet', `<div class="card"><h2>${g.lvl.lost}</h2><p>Score ${fmt(g.score)}. ${g.credits > 0 ? 'Continuing resets your score but keeps part of your power.' : 'No continues left.'}</p><div class="list"></div></div>`, it), 700);
   }
-  record(g) { const h = this.app.save.data.hi, was = h[g.diffKey] || 0; if (g.score > was) { h[g.diffKey] = Math.round(g.score); this.app.save.write(); return true; } return false; }
+  record(g) { if (g.cheat) return false; const h = this.app.save.data.hi, was = h[g.diffKey] || 0; if (g.score > was) { h[g.diffKey] = Math.round(g.score); this.app.save.write(); return true; } return false; }
   results() {
     const g = this.app.game, s = g.stats, P = g.player, kr = s.kills / Math.max(1, s.spawned), clearB = 5e6, lifeB = Math.max(0, P.lives) * 1e6, killB = Math.round(kr * 100) * 5e4, missB = s.deaths === 0 ? 1e7 : 0; g.score += clearB + lifeB + killB + missB; const nw = this.record(g);
     const pt = kr * 50 + Math.max(0, 30 - s.deaths * 10) + Math.min(20, s.maxLock / 2) - (3 - g.credits) * 15, rank = pt > 92 ? 'S' : pt > 78 ? 'A' : pt > 60 ? 'B' : pt > 40 ? 'C' : 'D';
-    this.open('sheet', `<div class="card"><span class="rank">${rank}</span><h2>Stage clear</h2><table class="res"><tr><td>Enemies destroyed</td><td>${s.kills} / ${s.spawned}</td></tr><tr><td>Biggest volley</td><td>×${s.maxLock}</td></tr><tr><td>Bullets grazed</td><td>${fmt(s.graze)}</td></tr><tr><td>Ships lost</td><td>${s.deaths}</td></tr><tr><td>Clear bonus</td><td>${fmt(clearB + killB)}</td></tr><tr><td>Remaining ships</td><td>${fmt(lifeB)}</td></tr>${missB ? `<tr><td>No-miss bonus</td><td>${fmt(missB)}</td></tr>` : ''}<tr class="tot"><td>${nw ? 'New high score' : 'Total'}</td><td>${fmt(g.score)}</td></tr></table><div class="list"></div></div>`, [{ t: 'PLAY AGAIN', go: () => this.app.play() }, { t: 'TITLE SCREEN', go: () => this.app.toTitle() }]);
+    this.open('sheet', `<div class="card"><span class="rank">${rank}</span><h2>The sea is home</h2><table class="res"><tr><td>Enemies destroyed</td><td>${s.kills} / ${s.spawned}</td></tr><tr><td>Biggest volley</td><td>×${s.maxLock}</td></tr><tr><td>Bullets grazed</td><td>${fmt(s.graze)}</td></tr><tr><td>Ships lost</td><td>${s.deaths}</td></tr><tr><td>Clear bonus</td><td>${fmt(clearB + killB)}</td></tr><tr><td>Remaining ships</td><td>${fmt(lifeB)}</td></tr>${missB ? `<tr><td>No-miss bonus</td><td>${fmt(missB)}</td></tr>` : ''}<tr class="tot"><td>${nw ? 'New high score' : 'Total'}</td><td>${fmt(g.score)}</td></tr></table><div class="list"></div></div>`, [{ t: 'PLAY AGAIN', go: () => this.app.play(this.app.from) }, { t: 'TITLE SCREEN', go: () => this.app.toTitle() }]);
   }
 }

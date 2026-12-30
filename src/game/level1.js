@@ -1,7 +1,6 @@
 import { TAU, rand, damp, pick, clamp } from '../core/util.js';
 import { COL } from './bullets.js';
 import { BL } from '../render/sprites.js';
-import { tutorial } from './tutorial.js';
 import { path, hold, drift, dive, mount } from './enemies.js';
 
 const { PINK, BLUE, VIOLET, RED } = COL, { ORB, NEEDLE, BIG, DART, RING } = BL, DOWN = -Math.PI / 2;
@@ -24,7 +23,7 @@ const F = (g) => {
   };
 };
 
-export function* level1(g) {
+export function* level1(g, toBoss = false) {
   const f = F(g), top = () => g.H / 2 + 40;
   const wave = (type, n, gap, pts, dur, o = {}) => g.run((function* () { for (let i = 0; i < n; i++) { const [px, py] = pts[0]; const fire = o.fire && i % (o.every || 1) === 0 ? o.fire : null; g.spawn(type, px * 240, g.H / 2 - py * g.H, { move: path(pts, dur, o.spread ? Math.sin(i * 1.9) * o.spread : 0), fire, cap: o.cap && i === n - 1 }); yield gap; } })());
   const flip = (pts) => pts.map(([x, y]) => [-x, y]);
@@ -39,9 +38,9 @@ export function* level1(g) {
   const SWEEP = [[1.2, .1], [.4, .22], [-.4, .22], [-1.25, .1]];
   const HOOK = [[-.35, -.08], [-.35, .35], [-.6, .55], [-1.25, .45]];
 
+  const acts = function* () {
   /* ---- ACT 1: open water ---- */
-  if (!g.noTutorial) yield* tutorial(g);
-  yield 1.2; g.ui.banner('STAGE 1', 'stage', 'THE DROWNED CAPITAL'); yield 2;
+  yield 1.2; g.ui.banner('STAGE 1', 'stage', g.lvl.name); yield 2;
   wave('drone', 14, .13, SNAKE, 4.4, { cap: true }); yield 2.2;
   wave('drone', 14, .13, flip(SNAKE), 4.4, { cap: true, fire: f.one(1), every: 3 }); yield 2.6;
   both('drone', 12, .14, HOOK, 3, { fire: f.one(.7), every: 3 }); yield 2;
@@ -68,7 +67,7 @@ export function* level1(g) {
   for (const x of [-.7, .7, -.25, .25]) { at('disc', x, { move: hold(x, .17, 6, [x * 2, .5]), fire: f.ring(.8, 18, 130, 1.4), cap: x === .25 }); yield .25; } yield quiet(6);
 
   /* ---- MIDBOSS ---- */
-  yield 1; g.warn('ARMOURED CARRIER "MANTA"'); yield 1.6; yield* carrier(g); yield 2.2;
+  yield 1; g.warn('MANTA — ARMOURED CARRIER'); yield 1.6; yield* carrier(g); yield 2.2;
 
   /* ---- ACT 3: harbour in the storm ---- */
   g.stage.setAct(2); g.stage.targetSpeed = 270;
@@ -80,9 +79,12 @@ export function* level1(g) {
   g.run((function* () { for (let i = 0; i < 40; i++) { at('wasp', Math.sin(i * .9) * .85, { move: dive(rand(.08, .22), .5, 520), fire: i % 3 === 0 ? f.one(.25, 210) : null, cap: i % 20 === 19 }); yield .13; } })());
   yield 3; both('drone', 26, .07, SWEEP, 2.3, { spread: 60 }); yield quiet(7); yield 1;
 
+  };
+  if (!toBoss) yield* acts();
+
   /* ---- BOSS ---- */
   g.audio.music(null, 1.5); g.stage.setAct(3); g.stage.targetSpeed = 120; yield 2.2; g.warn('LEVIATHAN — MOTHER OF FLOODS', true); g.bossMusic = true; yield 3.4; g.audio.music('boss'); yield* boss(g);
-  g.audio.music(null, 2); yield 4.5; g.finish();
+  g.audio.music(null, 2); yield 3.4;
 }
 
 /* ================= MIDBOSS ================= */
@@ -107,7 +109,7 @@ function* carrier(g) {
 
 /* ================= BOSS ================= */
 function* boss(g) {
-  const HP = [7600, 11500, 12000, 14500], TL = [50, 45, 48, 60], NAME = ['THE BROADSIDE', 'CROWN OF THORNS', 'JUDGEMENT TIDE', 'MOTHER OF FLOODS'];
+  const HP = [5600, 7200, 7600, 8800], TL = [45, 40, 42, 50], NAME = ['THE BROADSIDE', 'CROWN OF THORNS', 'JUDGEMENT TIDE', 'MOTHER OF FLOODS'];
   const e = g.spawn('boss', 0, g.H / 2 - 190, { hp: HP[0], armor: true, noRam: true, z: -620, s: .35, haloS: .3 }); g.boss = e; e.name = 'LEVIATHAN'; e.phase = 0; e.phases = 4; e.tl = TL[0]; e.open = 0; e.openTo = 0; e.tx = 0; e.ty = 0;
   e.move = (e, dt) => { const k = clamp(e.t / 4.2, 0, 1), s = 1 - (1 - k) ** 3; e.z = damp(e.z, -620 + s * 590, 6, dt); e.s = damp(e.s, .35 + s * .65, 6, dt); e.haloS = damp(e.haloS, k > .7 ? 1 : .3, 2, dt); e.open = damp(e.open, e.openTo, 3, dt); if (k >= 1) { e.x = damp(e.x, e.tx + Math.sin(e.t * .5) * 34, 1.3, dt); e.y = damp(e.y, g.H / 2 - 158 + e.ty + Math.sin(e.t * .9) * 8, 1.3, dt); } };
   const arms = [-1, 1].map((q) => g.spawn('arm', q * 140, e.y, { armor: true, noRam: true, q, s: .3, z: -600, noRoll: true, move: (a, dt) => { a.s = e.s; a.z = e.z + 6; a.x = e.x + q * 138 * e.s; a.y = e.y + (8 + Math.sin(e.t * 1.4 + q) * 6) * e.s; a.rot = damp(a.rot, clamp(g.aim(a.x, a.y) + Math.PI / 2, -.5, .5), 2.5, dt); }, onDeath: () => { g.item('cap', q * 120, e.y - 40, 0, 60); g.ui.banner('CANNON DESTROYED', 'ext'); } }));
@@ -117,19 +119,19 @@ function* boss(g) {
   const live = (a) => a.alive, muzzle = (a) => [a.x + Math.sin(a.rot) * 60, a.y - Math.cos(a.rot) * 60];
   const PH = [
     function* () { let k = 0; for (;;) {
-      for (let i = 0; i < 5; i++) { for (const a of arms.filter(live)) { a.boost = 2; const [x, y] = muzzle(a); g.fan(x, y, a.rot + DOWN, g.n(6), .75, 175 + i * 14, i % 2 ? ORB : NEEDLE, BLUE); } g.fan(e.x, e.y - 70, DOWN, g.n(9), 2.2, 120 + i * 8, ORB, PINK); g.audio.play('eshotL'); yield .3; } yield .5;
+      for (let i = 0; i < 5; i++) { for (const a of arms.filter(live)) { a.boost = 2; const [x, y] = muzzle(a); g.fan(x, y, a.rot + DOWN, g.n(4), .6, 160 + i * 12, i % 2 ? ORB : NEEDLE, BLUE); } g.fan(e.x, e.y - 70, DOWN, g.n(7), 2.2, 112 + i * 6, ORB, PINK); g.audio.play('eshotL'); yield .42; } yield .9;
       for (const a of arms.filter(live)) g.beam(a, 0, -60, DOWN - a.q * .06, { warm: .9, hold: 1.2, w: 30, av: a.q * -.2 }); if (arms.some(live)) yield .5;
-      for (let i = 0; i < 16; i++) { g.fan(e.x, e.y - 60, g.aim(e.x, e.y - 60) + Math.sin(i * 1.1) * .5, g.n(3), .3, 165, NEEDLE, PINK); if (i % 4 === 0) { g.ring(e.x, e.y, i, g.n(12), 100, BIG, VIOLET); g.audio.play('eshotL'); } yield .13; } yield .7; k++; } },
+      for (let i = 0; i < 16; i++) { g.fan(e.x, e.y - 60, g.aim(e.x, e.y - 60) + Math.sin(i * 1.1) * .5, g.n(2), .3, 155, NEEDLE, PINK); if (i % 8 === 0) { g.ring(e.x, e.y, i, g.n(10), 95, BIG, VIOLET); g.audio.play('eshotL'); } yield .15; } yield 1.2; k++; } },
     function* () { e.haloV = 2.2; let a = 0; for (let k = 0; ; k++) {
-      for (let i = 0; i < 70; i++) { a += .11 * (k % 2 ? -1 : 1); const n = g.n(5); for (let j = 0; j < n; j++) { const q = a + (j / n) * TAU, x = e.x + Math.cos(q) * 120, y = e.y + 10 + Math.sin(q) * 105; g.shoot(x, y, q + .5, 150, NEEDLE, PINK); g.shoot(x, y, q - .7, 115, ORB, BLUE); } if (i % 16 === 8) { g.fan(e.x, e.y - 40, g.aim(e.x, e.y), g.n(3), .35, 175, BIG, RED); g.audio.play('eshotL'); } else if (i % 4 === 0) g.audio.play('eshot'); yield .1; } yield 1; } },
+      for (let i = 0; i < 46; i++) { a += .13 * (k % 2 ? -1 : 1); const n = g.n(4); for (let j = 0; j < n; j++) { const q = a + (j / n) * TAU, x = e.x + Math.cos(q) * 120, y = e.y + 10 + Math.sin(q) * 105; g.shoot(x, y, q + .5, 150, NEEDLE, PINK); if (i % 2) g.shoot(x, y, q - .7, 108, ORB, BLUE); } if (i % 16 === 8) { g.fan(e.x, e.y - 40, g.aim(e.x, e.y), g.n(3), .35, 175, BIG, RED); g.audio.play('eshotL'); } else if (i % 4 === 0) g.audio.play('eshot'); yield .12; } yield 1.5; } },
     function* () { e.haloV = .5; e.openTo = .6; for (let k = 0; ; k++) {
-      const s = k % 2 ? 1 : -1; e.tx = s * 70; e.boost = 2; for (const q of [-1, 0, 1]) g.beam(e, q * 60, -60, DOWN + q * .42 - s * .34, { warm: 1.15, hold: 2.4, w: 30, av: s * .27 }); yield 1.2;
-      for (let i = 0; i < 12; i++) { for (let j = 0, n = g.n(9); j < n; j++) g.shoot(-235 + ((j + (i % 2) * .5) / n) * 480, g.H / 2 + 8, DOWN, 95 + (i % 3) * 14, ORB, i % 2 ? BLUE : VIOLET); if (i % 3 === 0) g.audio.play('eshot'); yield .22; }
-      yield .5; for (let i = 0; i < 5; i++) g.spawn('mine', e.x, e.y, { move: ((q) => (m, dt) => { m.x += q * 130 * dt * Math.max(.15, 1 - m.t); m.y -= (50 + m.t * 24) * dt; })(i - 2), fire: function* (m) { yield 1.6 + i * .2; if (g.canFire(m)) { g.ring(m.x, m.y, rand(1), g.n(16), 135, NEEDLE, PINK); g.audio.play('eshotL'); m.alive = false; g.fx.blast(m.x, m.y, 20); } }, cap: k === 0 && i === 2 }); yield 2.4; } },
+      const s = k % 2 ? 1 : -1; e.tx = s * 70; e.boost = 2; for (const q of [-1, 0, 1]) g.beam(e, q * 60, -60, DOWN + q * .42 - s * .34, { warm: 1.15, hold: 2.4, w: 26, av: s * .2 }); yield 1.4;
+      for (let i = 0; i < 9; i++) { for (let j = 0, n = g.n(7); j < n; j++) g.shoot(-235 + ((j + (i % 2) * .5) / n) * 480, g.H / 2 + 8, DOWN, 88 + (i % 3) * 10, ORB, i % 2 ? BLUE : VIOLET); if (i % 3 === 0) g.audio.play('eshot'); yield .32; }
+      yield .5; for (let i = 0; i < 5; i += 2) g.spawn('mine', e.x, e.y, { move: ((q) => (m, dt) => { m.x += q * 130 * dt * Math.max(.15, 1 - m.t); m.y -= (50 + m.t * 24) * dt; })(i - 2), fire: function* (m) { yield 1.6 + i * .2; if (g.canFire(m)) { g.ring(m.x, m.y, rand(1), g.n(12), 125, NEEDLE, PINK); g.audio.play('eshotL'); m.alive = false; g.fx.blast(m.x, m.y, 20); } }, cap: i === 2 }); yield 2.8; } },
     function* () { e.haloV = 3.4; e.openTo = 1; e.tx = 0; e.ty = -26; g.stage.targetSpeed = 60; let a = 0; for (let k = 0; ; k++) {
       // petals: rings that brake, turn, then bloom outward
-      for (let i = 0; i < 9; i++) { g.ring(e.x, e.y, i * .11 * (k % 2 ? 1 : -1), g.n(20), 250, i % 3 === 0 ? RING : ORB, i % 3 === 0 ? RED : i % 3 === 1 ? PINK : VIOLET, { to: 105, acc: 230, av: (i % 2 ? 1 : -1) * .75, avt: 1.4 }); g.audio.play('eshotL'); yield .27; } yield .45;
-      for (let i = 0; i < 64; i++) { a += .27; const n = g.n(4); g.ring(e.x, e.y, a, n, 190, NEEDLE, PINK); g.ring(e.x, e.y, -a * .8, n, 145, ORB, BLUE); if (i % 20 === 10) { g.fan(e.x, e.y - 30, g.aim(e.x, e.y), g.n(9), 1.5, 150, BIG, RED); g.audio.play('eshotL'); } else if (i % 4 === 0) g.audio.play('eshot'); yield .075; } yield .8; } },
+      for (let i = 0; i < 7; i++) { g.ring(e.x, e.y, i * .11 * (k % 2 ? 1 : -1), g.n(15), 240, i % 3 === 0 ? RING : ORB, i % 3 === 0 ? RED : i % 3 === 1 ? PINK : VIOLET, { to: 98, acc: 230, av: (i % 2 ? 1 : -1) * .75, avt: 1.4 }); g.audio.play('eshotL'); yield .36; } yield 1;
+      for (let i = 0; i < 44; i++) { a += .29; const n = g.n(3); g.ring(e.x, e.y, a, n, 170, NEEDLE, PINK); g.ring(e.x, e.y, -a * .8, n, 130, ORB, BLUE); if (i % 20 === 10) { g.fan(e.x, e.y - 30, g.aim(e.x, e.y), g.n(6), 1.5, 140, BIG, RED); g.audio.play('eshotL'); } else if (i % 4 === 0) g.audio.play('eshot'); yield .09; } yield 1.4; } },
   ];
   while (e.alive) {
     next = false; e.tl = TL[e.phase]; let last = g.stats.time; const co = g.run(PH[e.phase]());
@@ -137,7 +139,7 @@ function* boss(g) {
     co.done = true; g.beams.forEach((b) => { b.dead = true; }); if (!e.alive) break;
     e.armor = true; e.locks = 0; g.player.locks = g.player.locks.filter((q) => q !== e); arms.forEach((a) => { if (a.alive && e.phase === 0) { a.armor = false; g.hurt(a, 1e9); } });
     g.clearBullets(true); g.slow(.25, .5); g.rc.shock(e.x, e.y, .055); g.rc.addShake(1); g.rc.flash(.5, .3, .2); g.audio.play('boomL'); for (let i = 0; i < 12; i++) g.fx.blast(e.x + rand(-100, 100), e.y + rand(-80, 80), rand(26, 60), { delay: i * .09, ring: i % 4 === 0 });
-    g.item('cap', e.x - 40, e.y, -60, 100); g.item('cap', e.x + 40, e.y, 60, 100); e.phase++; e.max = HP[e.phase] * g.diff.hp;
+    g.item('cap', e.x - 40, e.y, -60, 100); g.item('cap', e.x + 40, e.y, 60, 100); e.phase++; e.max = HP[e.phase] * g.diff.hp * g.lvl.hp;
     yield .9; g.audio.play('roar'); g.ui.banner(NAME[e.phase], 'phase'); for (let i = 0; i < 20; i++) { e.hp = e.max * (i + 1) / 20; yield .04; } e.armor = false;
   }
   // Finale: a long chain of detonations going down into the vortex

@@ -119,19 +119,20 @@ export class Player {
   }
 
   /* ---- Power bar ---- */
-  addGauge(v) {
-    if (this.dead > 0) return;
+  addGauge(v, free = false) {
+    if (this.dead > 0 || (this.bombT > 0 && !free)) return; // a bomb must never pay for itself
     if (this.brk) { // Mayhem feeds the second bar instead
       if (this.brk > 1) return; const was = this.gauge2; this.gauge2 = Math.min(1, was + v * 0.42);
       if (was < 1 && this.gauge2 >= 1) { this.g.audio.play('ready'); this.g.text.pop('ULTIMATE READY', this.x, this.y + 60, 24, [1, .35, .9], 1.4); }
       return;
     }
-    this.gauge = Math.min(1, this.gauge + v * GAIN); const l = this.lit;
+    this.gauge = Math.min(1, this.gauge + v * GAIN / (free ? 1 : 1 + .14 * Math.min(8, this.g.stats.breaks))); // each Mayhem makes the next one harder to earn
+    const l = this.lit;
     if (l > this.lastLit) { this.g.audio.play(l === MAYHEM ? 'ready' : 'capsule', l); this.g.text.pop(l === MAYHEM ? 'MAYHEM READY' : SLOTS[l].name, this.x, this.y + 40, l === MAYHEM ? 24 : 17, l === MAYHEM ? [1, .4, .2] : [.3, 1, .62], l === MAYHEM ? 1.4 : .8); }
     this.lastLit = l;
   }
   /** A green capsule is worth a whole segment. */
-  capsule() { const g = this.g; g.audio.play('capsule', 5); g.fx.sparks(this.x, this.y, 10, 180, 1.8, .4, [.3, 1.3, .7]); this.addGauge(this.brk ? 0.3 : SEG / GAIN); }
+  capsule() { const g = this.g; g.audio.play('capsule', 5); g.fx.sparks(this.x, this.y, 10, 180, 1.8, .4, [.3, 1.3, .7]); this.addGauge(this.brk ? 0.3 : SEG / GAIN, true); }
   bank() {
     const g = this.g; if (this.brk) return this.brk === 1 && this.gauge2 >= 1 ? this.mayhem() : g.audio.play('deny');
     const i = this.lit; if (i < 0 || this.bombT > 0) return g.audio.play('deny');
@@ -178,7 +179,7 @@ export class Player {
 
   draw(m, s, t) {
     const g = this.g; if (this.dead > 0) return;
-    const blink = this.inv > 0 && this.bombT <= 0 && !this.brk && Math.sin(t * 45) > .2, k = this.focusK, L = 1 + this.brk * .3;
+    const blink = this.inv > 0 && this.bombT <= 0 && !this.brk && Math.sin(t * 45) > .2, k = this.focusK, L = 1 + this.brk * .3 + (g.cut?.k || 0);
     m.push('player', this.x, this.y, 0, 0, this.roll, .92, blink ? .55 : 0, this.brk, this.brk ? .12 : 0);
     for (let i = 0; i < this.eff('wing'); i++) { const p = this.pods[i]; m.push('pod', p.x, p.y, 0, 0, this.roll * .6, 1, blink ? .5 : 0); s.push(p.x, p.y - 11, 1, -Math.PI / 2, 18, 7, FX.FLAME, i, .35, .8, 1); }
     const c = this.brk ? [1.3, .3, .1] : [.25, .75, 1.1], co = Math.cos(this.roll);
@@ -190,6 +191,7 @@ export class Player {
   drawTop(s, t) {
     if (this.dead > 0) return;
     if (this.lockR > 6) { const n = this.locks.length / this.maxLocks; s.push(this.x, this.y, 6, 0, this.lockR * 2 / .93, this.lockR * 2 / .93, FX.LOCKRING, 0, 1, .62 - n * .34, .16 - n * .1, .6); }
-    const k = .55 + .45 * this.focusK; s.push(this.x, this.y, 9, 0, 13, 13, FX.CORE, 0, 1, .2, .25, k);
+    // The hurtbox: only this dot can be hit, so it is always on top. The white centre is its true size.
+    const w = 17 + 3 * this.focusK + Math.sin(t * 9); s.push(this.x, this.y, 9, 0, 34, 34, FX.SHADOW, 0, 0, 0, 0, .75); s.push(this.x, this.y, 9, 0, w, w, FX.CORE, 0, 1, .1, .2, 1);
   }
 }

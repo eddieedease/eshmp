@@ -7,6 +7,7 @@ export function show() { app.step(1 / 60); app.ui.clearHud(); }
 // Upgrades the weakest system, saving every third purchase for Mayhem; takes Ultimate whenever it is ready.
 function plan(P) {
   if (P.brk) return P.brk === 1 && P.gauge2 >= 1; const want = [1, 2, 3, 4].filter((i) => P.lv[SLOTS[i].id] < SLOTS[i].max), save = app.game.stats.banked % 3 === 2 || !want.length;
+  if (P.lit === 5) return true;
   return P.lit === (save ? 5 : want.sort((a, b) => P.lv[SLOTS[a].id] - P.lv[SLOTS[b].id])[0]);
 }
 export function bot(sec, { stop, god = true, bank = true } = {}) {

@@ -9,6 +9,7 @@ import { Audio } from './core/audio.js';
 import { UI } from './ui/ui.js';
 import { Game } from './game/game.js';
 
+const PAD = { up: 'u', down: 'd', left: 'l', right: 'r' };
 const body = document.body, boot = document.querySelector('#boot');
 
 class App {
@@ -26,6 +27,8 @@ class App {
     // Fullscreen: F on a keyboard, the corner icon on touch screens. iPhone Safari has no page fullscreen, so the icon stays hidden there.
     this.canFull = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled); const fb = document.querySelector('#full'); fb.hidden = !this.canFull; fb.addEventListener('click', () => this.fullscreen(true));
     addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.fullscreen(true); });
+    addEventListener('keydown', (e) => { if (/^Key[A-Z]$/.test(e.code) && !e.repeat) this.code('key', e.key.toUpperCase().slice(0, 1)); });
+    this.ui.menu.addEventListener('pointerdown', (e) => { if (e.target.closest('.logo')) this.code('tap', 'T'); });
     const fc = () => { fb.classList.toggle('on', !!(document.fullscreenElement || document.webkitFullscreenElement)); this.gov.skip = 1; }; document.addEventListener('fullscreenchange', fc); document.addEventListener('webkitfullscreenchange', fc);
     this.applySettings(); rc.resize(); this.toTitle(); this.last = performance.now(); requestAnimationFrame((t) => this.loop(t));
   }
@@ -33,11 +36,16 @@ class App {
     const s = this.save.data; this.audio.volumes(); this.rc.shakeAmt = [0, .4, 1][s.shake]; const auto = s.quality === 'auto';
     if (this.qSet !== s.quality) { this.qSet = s.quality; this.gov.auto = auto; this.gov.reset(); this.rc.scale = 1; const want = auto ? this.rc.autoTier : s.quality; if (want !== this.rc.tier) this.rc.setTier(want); else this.rc.resize(); }
   }
-  nav(a) { if (this.ui.nav(a)) return; if (a === 'pause' && this.state === 'play' && !this.game.over && !this.game.done) this.pause(); }
-  play() { this.audio.unlock(); if (isTouch()) this.fullscreen(); this.ui.close(); this.ui.clearHud(); this.game.start(this.save.data.diff); this.state = 'play'; this.audio.pause(false); document.querySelector('#hud').hidden = false; body.classList.add('playing'); this.input.edge = {}; }
+  /** Ways into the secret level select, on the title screen only. */
+  code(kind, v) {
+    if (this.state !== 'title' || !this.ui.menu.classList.contains('title')) { this.typed = ''; return; }
+    this.typed = (kind === this.typedBy ? this.typed || '' : '') + v; this.typedBy = kind; this.typed = this.typed.slice(-8); if (/NEPTUNE$|^uuddlrlr$|^T{7}|T{7}$/.test(this.typed)) { this.typed = ''; this.ui.secret(); return true; }
+  }
+  nav(a) { if (this.input.device === 'pad' && a in PAD && this.code('pad', PAD[a])) return; if (this.ui.nav(a)) return; if (a === 'pause' && this.state === 'play' && !this.game.over && !this.game.done) this.pause(); }
+  play(from = null) { this.from = from; this.audio.unlock(); if (isTouch()) this.fullscreen(); this.ui.close(); this.ui.clearHud(); this.game.start(this.save.data.diff, 3, from); this.state = 'play'; this.audio.pause(false); document.querySelector('#hud').hidden = false; body.classList.add('playing'); this.input.edge = {}; }
   pause() { if (this.state !== 'play' || this.ui.isOpen) return; this.state = 'pause'; this.audio.pause(true); this.ui.pause(); }
   resume() { this.ui.close(); this.state = 'play'; this.audio.pause(false); this.input.edge = {}; this.gov.skip = 1; }
-  toTitle() { this.game.stop(); this.stage.reset(); this.stage.jump(1); this.stage.targetSpeed = 120; this.state = 'title'; this.audio.pause(false); this.audio.music('title'); document.querySelector('#hud').hidden = true; body.classList.remove('playing'); this.ui.clearHud(); this.ui.title(); }
+  toTitle() { this.game.stop(); this.stage.reset(1); this.stage.targetSpeed = 120; this.state = 'title'; this.audio.pause(false); this.audio.music('title'); document.querySelector('#hud').hidden = true; body.classList.remove('playing'); this.ui.clearHud(); this.ui.title(); }
   /** Without `toggle` this only enters, and only if the player has not left fullscreen on purpose. */
   fullscreen(toggle) {
     const d = document, el = d.documentElement; if (!this.canFull) return;
@@ -59,6 +67,6 @@ class App {
 }
 
 try {
-  await Promise.all(['900 40px "Saira Extra Condensed"', '700 20px "Saira Extra Condensed"', '500 16px "Chakra Petch"'].map((f) => document.fonts.load(f)));
+  await Promise.all(['900 40px "Deluge Arcade"', '500 16px "Chakra Petch"'].map((f) => document.fonts.load(f)));
   window.app = new App(); boot.classList.add('off');
 } catch (e) { console.error(e); boot.innerHTML = '<p>The game could not start. It needs a browser with WebGL 2 and hardware acceleration turned on.</p>'; }

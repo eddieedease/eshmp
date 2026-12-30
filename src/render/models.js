@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three';
 import { TAU } from '../core/util.js';
+import { DEFS2, CAPS2 } from './models2.js';
 
 export const TILT = -0.42; // everything leans back so the camera sees decks and front faces
 
 /** Tiny hard-surface modelling kit: lofts, bevelled plates and primitives merged into one mesh. */
-class Kit {
+export class Kit {
   constructor() { this.parts = []; }
   add(geo, color, { p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1], glow = 0, mir = false, crease = 0.6 } = {}) {
     let g = toCreasedNormals(geo.index ? geo.toNonIndexed() : geo, crease);
@@ -44,6 +45,7 @@ class Kit {
   cylZ(r0, r1, len, color, o = {}, seg = 20) { const g = new THREE.CylinderGeometry(r1, r0, len, seg); g.rotateX(Math.PI / 2); return this.add(g, color, o); }
   sph(r, color, o = {}) { return this.add(new THREE.SphereGeometry(r, 18, 12), color, { crease: 2, ...o }); }
   tor(R, r, color, o = {}, seg = 36) { return this.add(new THREE.TorusGeometry(R, r, 6, seg), color, { crease: 1, ...o }); }
+  static drum(r, w) { const g = new THREE.CylinderGeometry(r, r, w, 16); g.rotateZ(Math.PI / 2); return g; }
   build() { const g = mergeGeometries(this.parts); this.parts = []; return g; }
 }
 
@@ -228,8 +230,8 @@ const X = new THREE.Vector3(1, 0, 0), Zv = new THREE.Vector3(0, 0, 1);
 export class Models {
   constructor(scene, env) {
     this.mat = hullMaterial(env); this.pools = {}; this.list = [];
-    for (const [name, make] of Object.entries(DEFS)) {
-      const cap = CAPS[name] || 1, geo = make();
+    for (const [name, make] of Object.entries({ ...DEFS, ...DEFS2 })) {
+      const cap = CAPS[name] || CAPS2[name] || 1, geo = make();
       const fx = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); fx.setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute('aFx', fx);
       const mesh = new THREE.InstancedMesh(geo, this.mat, cap);

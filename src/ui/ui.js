@@ -31,7 +31,7 @@ export class UI {
       b.classList.toggle('hot', lit >= 0 && !full); b.classList.toggle('red', full || ult); b.querySelector('small').textContent = ult ? 'ULTIMATE' : lit >= 0 ? SLOTS[lit].name : '';
     });
     this.set('bt', may ? `${may === 2 ? 'ULTIMATE' : 'MAYHEM'} ${P.brkT.toFixed(1)}` : lit >= 0 ? SLOTS[lit].name : '', (v) => { $('#h-brk em').textContent = $('#bar .b1>span').textContent = v; });
-    this.tutorial(g); this.bankTip(g);
+    this.tutorial(g);
     const b = g.boss; this.set('bo', !!b && !b.armor || !!b && b.phase > 0, (v) => { $('#h-boss').hidden = !v; });
     if (b) { this.set('bn', b.name, T('#b-name')); this.set('bp', b.phases - b.phase - 1, (v) => T('#b-pips')('◆'.repeat(Math.max(0, v)))); this.set('bT', Math.max(0, b.tl).toFixed(0), T('#b-time')); this.set('bh', Math.round(Math.max(0, b.hp / b.max) * 300), (v) => { $('#h-boss i').style.transform = $('#h-boss u').style.transform = `scaleX(${v / 300})`; }); }
   }
@@ -43,16 +43,6 @@ export class UI {
       document.querySelectorAll('.hl').forEach((e) => e.classList.remove('hl')); const el = $('#tut'); el.hidden = !key; if (!key) return;
       const v = T.view(d); el.querySelector('b').innerHTML = v.title; el.querySelector('p').textContent = v.text; el.querySelector('.skip').innerHTML = v.skip;
       el.querySelector('.dots').innerHTML = v.i < 0 ? '' : Array.from({ length: v.n }, (_, i) => `<i class="${i <= v.i ? 'on' : ''}"></i>`).join(''); if (v.hl) document.querySelectorAll(v.hl).forEach((e) => e.classList.add('hl'));
-    });
-  }
-  /** First-capsule lesson. Follows the cursor and the input device; goes away for good after three banks. */
-  bankTip(g) {
-    const P = g.player, s = this.app.save.data, on = s.banks < 3 && !g.tut && P.lit >= 0 && P.dead <= 0 && !g.over && !g.done;
-    this.set('tip', on ? `${P.lit}|${this.app.input.device}` : '', (v) => {
-      $('#tip').hidden = !v; if (!v) return;
-      const key = { key: 'Press <kbd>L</kbd>', pad: 'Press <kbd>B</kbd> or <kbd>Y</kbd>', touch: 'Tap <kbd>BANK</kbd>' }[this.app.input.device];
-      $('#tip b').innerHTML = P.lit ? `${key} to bank ${SLOTS[P.lit].name}` : `${key} for a bomb`;
-      $('#tip span').textContent = 'Or keep filling the bar for the next upgrade. Mayhem waits at the end.';
     });
   }
   clearHud() { $('#banner').replaceChildren(); $('#warning').hidden = true; }

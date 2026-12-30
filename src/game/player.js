@@ -137,7 +137,6 @@ export class Player {
     const i = this.lit; if (i < 0 || this.bombT > 0) return g.audio.play('deny');
     if (i === 0) { this.gauge -= SEG; this.lastLit = this.lit; return this.bomb(); }
     g.stats.banked++;
-    if (!g.tut && g.save.data.banks < 3) { g.save.data.banks++; g.save.write(); }
     if (i === MAYHEM) return this.mayhem();
     const s = SLOTS[i]; this.gauge = Math.max(0, this.gauge - (i + 1) * SEG); this.lastLit = this.lit; this.lv[s.id]++; // the change is yours to keep
     g.text.pop(`${s.name} ${this.lv[s.id] >= s.max ? 'MAX' : 'LV' + this.lv[s.id]}`, this.x, this.y + 46, 26, [.35, 1, .68], 1.1);

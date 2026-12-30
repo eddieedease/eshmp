@@ -29,7 +29,7 @@ export class Game {
   get H() { return this.rc.fieldH; }
   clear() {
     this.enemies = []; this.shots = []; this.missiles = []; this.items = []; this.chunks = []; this.beams = []; this.cos = []; this.bul.n = 0; this.boss = null; this.ts = 1; this.slowT = 0; this.slowV = 1; this.fx.clear(); this.text.live.length = 0; this.text.dtAcc = 0;
-    this.score = 0; this.shown = 0; this.nextExtend = 0; this.tut = null; this.resetStats(); this.bossMusic = false; this.rushT = 0; this.audio.rate(1); this.over = false; this.done = false; this.nCap = 0; this.nCarrier = 0; this.wind = 0; this.pull = null; this.cut = null; this.ui?.tally?.();
+    this.score = 0; this.shown = 0; this.nextExtend = 0; this.tut = null; this.resetStats(); this.bossMusic = false; this.rushT = 0; this.audio.rate(1); this.over = false; this.done = false; this.nCap = 0; this.nCarrier = 0; this.wind = 0; this.pull = null; this.wells = null; this.cut = null; this.ui?.tally?.();
   }
   resetStats() { this.stats = { kills: 0, spawned: 0, maxLock: 0, deaths: 0, bombs: 0, banked: 0, breaks: 0, graze: 0, shards: 0, time: 0 }; }
   start(diff, credits = 3, from = null) {
@@ -143,7 +143,7 @@ export class Game {
       if (!dead) for (const e of this.enemies) if (e.alive && !e.ghost && this.touch(e, s.x, s.y, s.r + 3, 1)) { dead = true; this.hurt(e, s.dmg); this.audio.play('hit'); if (Math.random() < .5) this.fx.sparks(s.x, s.y + 6, 2, 220, 1.4, .22, [1.3, .8, .35], -Math.PI / 2, 2.6); this.fx.spawn(4, s.x, s.y + 8, 4, 0, 0, 0, 5, 13, .09, 1, .6, .25, 1); break; }
       if (dead) { this.shots[i] = this.shots[this.shots.length - 1]; this.shots.pop(); }
     }
-    this.tickMissiles(dt); this.bul.update(dt, H, P.x, P.y);
+    this.tickMissiles(dt); this.bul.update(dt, H, P.x, P.y, this.gravity());
     // bullets vs player
     if (P.dead <= 0) { const b = this.bul; for (let i = b.n - 1; i >= 0; i--) { const dx = b.x[i] - P.x, dy = b.y[i] - P.y, q = dx * dx + dy * dy, r = b.radius(i) + 2.2; if (q < r * r) { if (P.inv <= 0) { b.kill(i); P.hit(); break; } } else if (!b.gz[i] && q < (r + 15) ** 2) { b.gz[i] = 1; this.stats.graze++; P.addGauge(.0035); this.score += 50; this.fx.sparks(b.x[i], b.y[i], 1, 160, 1.2, .2, [1, 1, 1.2]); this.audio.play('graze'); } } }
     // beams
@@ -159,6 +159,8 @@ export class Game {
     this.chunks = this.chunks.filter((c) => c.t < 1.5); this.enemies = this.enemies.filter((e) => e.alive);
     this.text.dtAcc = (this.text.dtAcc || 0) + dt;
   }
+  /** Everything bending bullets right now: scripted wells plus any living gravity lens. */
+  gravity() { let w = this.wells; for (const e of this.enemies) if (e.type === 'lens' && e.alive && !e.ghost) (w = w === this.wells ? [...(w || [])] : w).push({ x: e.x, y: e.y, f: 2.1, r: 150 }); return w; }
   touch(e, x, y, r, k) {
     if (e.hits) { for (const h of e.hits) { const R = h[2] * k + r, dx = e.x + h[0] - x, dy = e.y + h[1] - y; if (dx * dx + dy * dy < R * R) return true; } return false; }
     const R = e.hitR * k + r, dx = e.x - x, dy = e.y - y; return dx * dx + dy * dy < R * R;
@@ -191,6 +193,7 @@ export class Game {
   draw() {
     const m = this.models, s = this.sb, T = this.st, t = this.time; m.begin(); s.begin(); T.begin(); this.bb.begin(); this.text.begin();
     if (this.active) {
+      this.stage.drawArk(m, t);
       for (const e of this.enemies) {
         if (e.def.air !== false && !e.ghost) s.push(e.x + 16, e.y - 22, -60, 0, e.def.r * 2.7, e.def.r * 2.5, FX.SHADOW, 0, 0, 0, 0, .28);
         const heat = e.max > 60 && e.hp < e.max * .35 ? (.35 + .35 * Math.sin(t * 24)) * (1 - e.hp / (e.max * .35)) + .1 : 0; e.def.draw(e, m, s, t, heat, this);

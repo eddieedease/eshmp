@@ -1,12 +1,14 @@
 import * as THREE from 'three';
-import { rng, damp } from '../core/util.js';
+import { rng, damp, smooth } from '../core/util.js';
 import { noiseTex, waveTex } from './noise.js';
 import { TILT } from './models.js';
 import { buildDesert } from './desert.js';
+import { buildSpace, buildPunch } from './space.js';
+import { ARK } from './ark.js';
 
 const LEN = 2300, DEPTH = -430;
 
-/** Acts: 0-3 are the Drowned Capital, 4-7 the Dry Sea. Everything visual lerps between neighbours. */
+/** Acts: 0-3 are the Drowned Capital, 4-7 the Dry Sea, 8-11 orbit (pl: planet x, y, radius on screen; sd: sunlight; neb: nebula; gla: sun x, y, strength). Everything visual lerps between neighbours. */
 const ACTS = [
   { deep: [.004, .045, .055], shal: [.02, .16, .16], sky: [.42, .40, .36], sun: [2.6, 1.5, .75], fog: [.17, .22, .21], win: [1.5, .75, .28], dens: .16, storm: 0, glow: .1 },   // open sea, dawn
   { deep: [.004, .038, .048], shal: [.02, .14, .13], sky: [.50, .37, .24], sun: [3.0, 1.45, .55], fog: [.22, .19, .15], win: [1.7, .8, .26], dens: .95, storm: 0, glow: 1 },  // drowned downtown
@@ -16,9 +18,13 @@ const ACTS = [
   { sky: [.42, .40, .46], sun: [1.95, 1.12, .52], fog: [.50, .30, .17], sandA: [.26, .13, .065], sandB: [.40, .225, .11], salt: .45, seep: .15, dust: .20, key: [1, .82, .58, 2.8], rimc: [.55, .5, .8] },   // ship graveyard, gold hour
   { sky: [.34, .20, .13], sun: [.95, .46, .18], fog: [.36, .165, .07], sandA: [.24, .105, .045], sandB: [.36, .17, .075], salt: 0, seep: .1, dust: 1, key: [1, .70, .42, 2.5], rimc: [.9, .4, .2] },          // the red wind
   { sky: [.17, .16, .34], sun: [.62, .24, .30], fog: [.13, .075, .165], sandA: [.17, .095, .11], sandB: [.27, .165, .17], salt: 1, seep: 1.5, dust: .12, deep: [.004, .07, .10], shal: [.03, .30, .32], glow: .6, key: [.92, .72, .84, 2.5], rimc: [.2, .8, 1] },      // the reservoir at dusk
+  { pl: [.15, -2.35, 2.72], sd: [-.5, .55, .6], neb: [.05, .08, .20], gla: [-1.3, 1.2, .5], key: [1, .96, .90, 3.1], rimc: [.30, .62, 1] },   // low orbit
+  { pl: [.45, -2.95, 2.62], sd: [-.7, .45, .5], neb: [.12, .06, .24], gla: [-1.3, 1.2, .5], key: [.90, .95, 1, 3.0], rimc: [.55, .40, 1] },   // the frozen sea
+  { pl: [-1.0, -2.75, 2.0], sd: [-.7, .5, .35], neb: [.20, .09, .11], gla: [-1.5, 1.3, .5], key: [1, .92, .80, 3.0], rimc: [.40, .55, 1] },   // over the Ark
+  { pl: [-.5, -2.75, 2.45], sd: [.75, .55, -.30], neb: [.26, .10, .07], gla: [.62, .80, .85], key: [1, .84, .62, 3.1], rimc: [1, .45, .25] },  // sunrise
 ];
 // Fill in what one world does not define, so blending across the coastline never jumps.
-for (const [i, a] of ACTS.entries()) { const sea = i < 4, s = a.storm || 0; for (const [k, v] of Object.entries(sea ? { ...pickDry(ACTS[4]), key: [1, .84 - s * .1, .68 + s * .06, 3.1 - s * .7], rimc: [.35 + s * .6, .7 - s * .45, .78 - s * .45] } : pickSea(ACTS[3]))) a[k] ??= v; }
+for (const [i, a] of ACTS.entries()) { for (const k of ['pl', 'sd', 'neb', 'gla']) a[k] ??= ACTS[8][k]; if (i > 7) { for (const k in ACTS[7]) a[k] ??= ACTS[7][k]; a.dust = 0; continue; } const sea = i < 4, s = a.storm || 0; for (const [k, v] of Object.entries(sea ? { ...pickDry(ACTS[4]), key: [1, .84 - s * .1, .68 + s * .06, 3.1 - s * .7], rimc: [.35 + s * .6, .7 - s * .45, .78 - s * .45] } : pickSea(ACTS[3]))) a[k] ??= v; }
 function pickDry({ sandA, sandB, salt, seep }) { return { sandA, sandB, salt, seep, dust: 0 }; }
 function pickSea({ deep, shal, win, glow }) { return { deep, shal, win, glow, storm: 0, dens: 0 }; }
 
@@ -32,6 +38,7 @@ export class Stage {
       uS: { value: 0 }, uT: { value: 0 }, uDeep: { value: new THREE.Color() }, uShal: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uSun: { value: new THREE.Color() }, uFog: { value: new THREE.Color() }, uWin: { value: new THREE.Color() },
       uCuts: { value: new THREE.Vector3(1e9, 1e9, 1e9) }, uDens: { value: new THREE.Vector4(...ACTS.slice(0, 4).map((a) => a.dens)) }, uGlow: { value: 0 }, uV: { value: 0 }, uBolt: { value: 0 }, uStorm: { value: 0 }, uOff: { value: 0 },
       uShore: { value: 1e9 }, uCut2: { value: new THREE.Vector3(1e9, 1e9, 1e9) }, uDust: { value: 0 }, uSalt: { value: 1 }, uSeep: { value: 0 }, uSandA: { value: new THREE.Color() }, uSandB: { value: new THREE.Color() },
+      uF: { value: 0 }, uPx: { value: 0 }, uAsp: { value: 1.6 }, uAir: { value: 0 }, uWet: { value: 0 }, uVel: { value: 0 }, uTeth: { value: 1e9 }, uPunch: { value: 0 }, uPl: { value: new THREE.Vector4() }, uSd: { value: new THREE.Vector3() }, uNeb: { value: new THREE.Vector3() }, uGla: { value: new THREE.Vector3() },
       nz: { value: noiseTex() }, wv: { value: waveTex() },
     };
     // Lights for the gameplay layer
@@ -40,7 +47,7 @@ export class Stage {
     this.rim = new THREE.DirectionalLight(0x5fb8c8, 1.1); this.rim.position.set(320, -260, 120);
     this.hemi = new THREE.HemisphereLight(0xaac4cc, 0x2a1c16, 0.7);
     rc.scene.add(this.sun, this.sun.target, this.rim, this.hemi);
-    this.makeWater(); this.build(rc.q); this.apply(0);
+    this.space = false; this.climb = null; this.ark = null; this.punch = buildPunch(this); this.makeWater(); this.build(rc.q); this.apply(0);
     rc.onTier.push((q) => this.build(q));
   }
 
@@ -95,8 +102,8 @@ export class Stage {
   }
 
   build(q) {
-    for (const l of [this.dyn, this.dry]) l?.forEach((m) => { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); });
-    this.dyn = []; this.dry = buildDesert(this, q);
+    for (const l of [this.dyn, this.dry, this.orbit]) l?.forEach((m) => { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); });
+    this.dyn = []; this.dry = buildDesert(this, q); this.orbit = buildSpace(this, q);
     const r = rng(1999);
     const cityMat = (flip) => new THREE.ShaderMaterial({ uniforms: this.u, side: flip ? THREE.BackSide : THREE.FrontSide,
       vertexShader: `attribute vec4 iA,iB; uniform float uS,uT,uShore; uniform vec3 uCuts; uniform vec4 uDens; varying vec3 vL,vN,vW; varying float vSd,vH; ${HASH}
@@ -167,8 +174,18 @@ export class Stage {
 
   reset(act = 0) { this.scroll = 0; this.speed = this.targetSpeed = 150; this.accel = .8; this.jump(act); }
   /** Start the next act; scenery changes at the horizon and flows in, colours ease over. Act 4 brings in the coastline and the desert behind it. */
-  setAct(i) { const v = this.u.uCuts.value, w = this.u.uCut2.value, D = this.scroll + 1500; if (i === 1) v.x = D; if (i === 2) v.y = D; if (i === 3) v.z = D; if (i === 4) { this.u.uShore.value = this.scroll + 4500; w.set(1e9, 1e9, 1e9); } if (i === 5) w.x = D; if (i === 6) w.y = D; if (i === 7) w.z = D; this.actTo = i; this.actRate = i === 4 ? 1 / 4.5 : 1 / 7; this.vortexTo = i === 3 ? 1 : 0; }
-  jump(i) { const v = this.u.uCuts.value, w = this.u.uCut2.value; v.set(i > 0 ? 0 : 1e9, i > 1 ? 0 : 1e9, i > 2 ? 0 : 1e9); w.set(i > 4 ? 0 : 1e9, i > 5 ? 0 : 1e9, i > 6 ? 0 : 1e9); this.u.uShore.value = i > 3 ? -1e6 : 1e9; this.flooding = false; this.u.uDens.value.w = ACTS[3].dens; this.act = this.actTo = i; this.vortex = this.vortexTo = i === 3 ? 1 : 0; this.apply(i); }
+  setAct(i) { if (i > 7) { this.actTo = i; this.actRate = i === 8 ? 1 / 3 : 1 / 7; this.vortexTo = 0; if (i === 8 && !this.space) this.climb = 0; return; } const v = this.u.uCuts.value, w = this.u.uCut2.value, D = this.scroll + 1500; if (i === 1) v.x = D; if (i === 2) v.y = D; if (i === 3) v.z = D; if (i === 4) { this.u.uShore.value = this.scroll + 4500; w.set(1e9, 1e9, 1e9); } if (i === 5) w.x = D; if (i === 6) w.y = D; if (i === 7) w.z = D; this.actTo = i; this.actRate = i === 4 ? 1 / 4.5 : 1 / 7; this.vortexTo = i === 3 ? 1 : 0; }
+  jump(i) { const v = this.u.uCuts.value, w = this.u.uCut2.value; v.set(i > 0 ? 0 : 1e9, i > 1 ? 0 : 1e9, i > 2 ? 0 : 1e9); w.set(i > 4 ? 0 : 1e9, i > 5 ? 0 : 1e9, i > 6 ? 0 : 1e9); this.u.uShore.value = i > 3 ? -1e6 : 1e9; this.flooding = false; this.space = i > 7; this.climb = null; this.ark = null; this.wet = 0; this.u.uAir.value = this.u.uPunch.value = 0; this.u.uTeth.value = i > 9 ? -1e9 : 1e9; this.group.position.z = DEPTH; this.u.uDens.value.w = ACTS[3].dens; this.act = this.actTo = i; this.vortex = this.vortexTo = i === 3 ? 1 : 0; this.apply(i); }
+  /** The Ark slides in from ahead. S runs along its length from the stern; X across; h is height above the deck. */
+  arrive() { this.ark = { y: this.scroll + 1000 }; this.u.uTeth.value = this.u.uF.value + 1150; }
+  deckY(S) { return S + this.ark.y - this.scroll; }
+  /** World position of a point on the deck, plus where that appears on the flat plane the fight happens in (px, py) and how small (k). */
+  deck(X, S, h = 0) {
+    const l = this.deckY(S), c = Math.cos(TILT), s = Math.sin(TILT), x = X - this.px * .10, y = l * c - h * s, z = ARK.depth + l * s + h * c, rc = this.rc, k = rc.camDist / (rc.camDist - z);
+    return { x, y, z, px: rc.camX + (x - rc.camX) * k, py: rc.camY + (y - rc.camY) * k, k };
+  }
+  drawArk(m, t) { if (!this.ark) return; ARK.parts.forEach((n, i) => { const S = (i + .5) * ARK.len, l = this.deckY(S); if (l < -1000 || l > 1300) return; const p = this.deck(0, S); m.push('ark_' + n, p.x, p.y, p.z, 0, 0, 1, 0, .25 * Math.sin(t * 1.3 + i), 0); }); }
+
   /** The sea comes home: water rushes up the field from behind the player. */
   flood() { this.flooding = true; this.u.uShore.value = this.scroll - 500; this.u.uCuts.value.set(0, 0, 0); this.u.uDens.value.w = 0; }
 
@@ -176,6 +193,7 @@ export class Stage {
     const i = Math.min(ACTS.length - 2, Math.floor(a)), k = a - i, A = ACTS[i], B = ACTS[i + 1], u = this.u, mix = (key) => A[key].map((v, j) => v + (B[key][j] - v) * k), one = (key) => A[key] + (B[key] - A[key]) * k;
     for (const [n, key] of [['uDeep', 'deep'], ['uShal', 'shal'], ['uSky', 'sky'], ['uSun', 'sun'], ['uFog', 'fog'], ['uWin', 'win'], ['uSandA', 'sandA'], ['uSandB', 'sandB']]) u[n].value.setRGB(...mix(key));
     u.uGlow.value = one('glow'); u.uStorm.value = one('storm'); u.uDust.value = one('dust'); u.uSalt.value = one('salt'); u.uSeep.value = one('seep');
+    u.uPl.value.set(...mix('pl'), 0); u.uSd.value.set(...mix('sd')); u.uNeb.value.set(...mix('neb')); u.uGla.value.set(...mix('gla')); this.setDebris(a);
     const c = mix('key'); this.sun.color.setRGB(c[0], c[1], c[2]); this.sun.intensity = c[3]; this.rim.color.setRGB(...mix('rimc'));
   }
 
@@ -188,7 +206,11 @@ export class Stage {
     this.bolt *= Math.exp(-dt * 6); if (st > .6 && (this.boltT -= dt) < 0) { this.boltT = 3 + Math.random() * 7; this.bolt = .5 + Math.random() * .5; }
     u.uOff.value = this.rc.camDist - 879; /* fog is tuned for the landscape camera distance */ u.uS.value = this.scroll; u.uT.value = this.t; u.uV.value = this.vortex; u.uBolt.value = this.bolt * (Math.sin(this.t * 50) > -.3 ? 1 : .3);
     if (this.flooding) u.uShore.value += (this.speed + 620) * dt;
-    const sh = u.uShore.value - this.scroll, sea = sh > -450, dry = sh < 2500; this.water.visible = sea; for (const m of this.dyn) m.visible = m.sky || sea; for (const m of this.dry) m.visible = dry;
+    // Climbing out: the world drops away, clouds close in, and what is behind them is orbit.
+    if (this.climb !== null) { const c = this.climb += dt; u.uPunch.value = smooth(.5, 2.5, c) * (1 - smooth(2.8, 5, c)); u.uAir.value = this.space ? 1 - smooth(3, 7, c) : 0; if (c < 2.7) this.group.position.z = DEPTH - 950 * (c / 2.7) ** 2; else if (!this.space) { this.space = true; this.group.position.z = DEPTH; u.uAir.value = 1; u.uTeth.value = 1e9; } if (c > 8) { this.climb = null; u.uAir.value = 0; } }
+    this.fly = Math.max(this.speed, 150); u.uF.value += this.fly * dt; u.uVel.value = this.fly; u.uPx.value = this.px; u.uAsp.value = this.rc.camera.aspect; u.uWet.value = damp(u.uWet.value, this.wet || 0, .5, dt);
+    if (this.ark && this.deckY(ARK.parts.length * ARK.len) < -1100) this.ark = null;
+    const sp = this.space, sh = u.uShore.value - this.scroll, sea = !sp && sh > -450, dry = !sp && sh < 2500; for (const m of this.orbit) m.visible = sp; this.punch.visible = u.uPunch.value > .005; this.water.visible = sea; for (const m of this.dyn) m.visible = !sp && m.sky || sea; for (const m of this.dry) m.visible = dry;
     this.rain.visible = st > .3;
   }
 }

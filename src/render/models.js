@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three';
 import { TAU } from '../core/util.js';
 import { DEFS2, CAPS2 } from './models2.js';
+import { DEFS3, CAPS3 } from './models3.js';
+import { ARK_DEFS } from './ark.js';
 
 export const TILT = -0.42; // everything leans back so the camera sees decks and front faces
 
@@ -199,8 +201,10 @@ const DEFS = {
 };
 const CAPS = { drone: 90, wasp: 50, disc: 30, skiff: 26, turret: 44, gunship: 10, heavy: 4, pod: 6, mine: 40, chunk: 160, arm: 2 };
 
-function hullMaterial(env) {
+/** `big`: long plates running fore and aft, for things the size of a city. */
+function hullMaterial(env, big = false) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.62, roughness: 0.4, envMap: env, envMapIntensity: 0.85 });
+  m.customProgramCacheKey = () => 'hull' + big;
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute float aGlow; attribute vec4 aFx; varying vec3 vOP; varying vec3 vON; varying float vGl; varying vec4 vFx;`)
@@ -213,8 +217,8 @@ function hullMaterial(env) {
         vec2 l=smoothstep(w*1.6,w*.4,e-.012); return vec2(max(l.x,l.y)*clamp(1.3-max(w.x,w.y)*3.,0.,1.),h21(floor(g)+7.)); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       vec3 an=abs(vON); vec2 pc=an.z>max(an.x,an.y)?vOP.xy:(an.x>an.y?vOP.yz:vOP.xz); pc.x=abs(pc.x);
-      vec2 pA=panel(pc,17.), pB=panel(pc+3.7,6.); gPan=pA.y*.6+pB.y*.4; float body=step(vGl,.01);
-      diffuseColor.rgb*=mix(1.,(1.-pA.x*.5)*(1.-pB.x*.2)*mix(.72,1.18,gPan),body);`)
+      ${big ? 'pc=pc.yx*vec2(.42,1.); vec2 pA=panel(pc,58.), pB=panel(pc+3.7,19.);' : 'vec2 pA=panel(pc,17.), pB=panel(pc+3.7,6.);'} gPan=pA.y*.6+pB.y*.4; float body=step(vGl,.01);
+      diffuseColor.rgb*=mix(1.,(1.-pA.x*.5)*(1.-pB.x*.2)*mix(${big ? '.84,1.1' : '.72,1.18'},gPan),body);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       roughnessFactor=clamp(roughnessFactor+(gPan-.5)*.42,.12,1.);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -229,12 +233,12 @@ const X = new THREE.Vector3(1, 0, 0), Zv = new THREE.Vector3(0, 0, 1);
 /** Every ship in the game is an instance; one draw call per model type. */
 export class Models {
   constructor(scene, env) {
-    this.mat = hullMaterial(env); this.pools = {}; this.list = [];
-    for (const [name, make] of Object.entries({ ...DEFS, ...DEFS2 })) {
-      const cap = CAPS[name] || CAPS2[name] || 1, geo = make();
+    this.mat = hullMaterial(env); this.matBig = hullMaterial(env, true); this.pools = {}; this.list = [];
+    for (const [name, make] of Object.entries({ ...DEFS, ...DEFS2, ...DEFS3, ...ARK_DEFS })) {
+      const cap = CAPS[name] || CAPS2[name] || CAPS3[name] || (name.startsWith('ark_') ? 2 : 1), geo = make();
       const fx = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); fx.setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute('aFx', fx);
-      const mesh = new THREE.InstancedMesh(geo, this.mat, cap);
+      const mesh = new THREE.InstancedMesh(geo, name.startsWith('ark_') || name === 'ziz' ? this.matBig : this.mat, cap);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; mesh.count = 0;
       scene.add(mesh);
       this.list.push(this.pools[name] = { mesh, fx, cap, n: 0 });

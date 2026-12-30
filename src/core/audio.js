@@ -10,7 +10,6 @@ const notes = (arr, step, dec, w = 'osc') => (t, s) => { const i = Math.min(arr.
 
 const SFX = { // name: [length, generator, gain, minimum gap s, priority pitch jitter]
   shot: [.07, (t, s) => (s.sq(880 * Math.exp(-t * 22) + 160) * .35 + s.noise() * .16) * Math.exp(-t * 60), .11, .055, .04],
-  focus: [.07, (t, s) => (s.saw(520 * Math.exp(-t * 18) + 120) * .5 + s.noise() * .1) * Math.exp(-t * 48), .12, .05, .03],
   hit: [.04, (t, s) => s.lp(s.noise(), .5) * Math.exp(-t * 110), .16, .04, .15], mhit: [.22, boom(.22, 190, .35, 16), .3, .035, .15],
   lockOpen: [.25, (t, s) => s.osc(300 + 900 * t * 3) * Math.exp(-t * 11) * .5, .22, .1, 0], lock: [.07, (t, s) => (s.sq(1500) * .25 + s.osc(3000) * .2) * Math.exp(-t * 48), .2, .028, 0],
   launch: [.6, (t, s) => s.lp(s.noise(), .06 + .4 * Math.exp(-t * 5)) * 1.8 * Math.min(1, t * 30) * Math.exp(-t * 6) + s.saw(180 + 700 * t) * .16 * Math.exp(-t * 7), .5, .1, .05],

@@ -46,6 +46,6 @@ export class Input {
   }
   rumble(p, ms) {
     if (!this.save.data.rumble) return;
-    if (this.device === 'pad') this.gp?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, p), weakMagnitude: Math.min(1, p * .8) }).catch(() => {}); else if (this.device === 'touch') navigator.vibrate?.(Math.min(60, ms * p * .25));
+    if (this.device === 'pad') this.gp?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, p), weakMagnitude: Math.min(1, p * .8) }).catch(() => {}); else if (this.device === 'touch' && navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(Math.min(60, ms * p * .25));
   }
 }

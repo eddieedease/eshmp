@@ -29,13 +29,14 @@ export class Game {
   get H() { return this.rc.fieldH; }
   clear() {
     this.enemies = []; this.shots = []; this.missiles = []; this.items = []; this.chunks = []; this.beams = []; this.cos = []; this.bul.n = 0; this.boss = null; this.ts = 1; this.slowT = 0; this.slowV = 1; this.fx.clear(); this.text.live.length = 0; this.text.dtAcc = 0;
-    this.score = 0; this.shown = 0; this.nextExtend = 0; this.stats = { kills: 0, spawned: 0, maxLock: 0, deaths: 0, bombs: 0, banked: 0, breaks: 0, graze: 0, shards: 0, time: 0, noMiss: true }; this.bossMusic = false; this.over = false; this.done = false; this.nCap = 0; this.nCarrier = 0;
+    this.score = 0; this.shown = 0; this.nextExtend = 0; this.tut = null; this.resetStats(); this.bossMusic = false; this.over = false; this.done = false; this.nCap = 0; this.nCarrier = 0;
   }
+  resetStats() { this.stats = { kills: 0, spawned: 0, maxLock: 0, deaths: 0, bombs: 0, banked: 0, breaks: 0, graze: 0, shards: 0, time: 0 }; }
   start(diff, credits = 3) {
     this.diff = DIFFS[diff] || DIFFS.arcade; this.diffKey = diff; this.clear(); this.credits = credits; this.player.reset(); this.stage.reset(); this.active = true; this.nextExtend = 3e6;
     this.run(level1(this)); this.audio.music('stage');
   }
-  continue_() { this.credits--; this.score = 0; this.over = false; const l = this.player.lv; this.player.reset(); Object.assign(this.player.lv, { shot: Math.max(2, l.shot), focus: Math.max(2, l.focus), lock: Math.max(2, l.lock), wing: Math.max(2, l.wing) }); this.clearBullets(false); }
+  continue_() { this.credits--; this.score = 0; this.over = false; const l = this.player.lv; this.player.reset(); Object.assign(this.player.lv, { shot: Math.max(2, l.shot), lock: Math.max(2, l.lock), wing: Math.max(2, l.wing) }); this.clearBullets(false); }
   stop() { this.active = false; this.clear(); }
   gameOver() { this.over = true; this.ui.gameOver(); }
   finish() { this.done = true; this.ui.results(); }
@@ -85,10 +86,11 @@ export class Game {
     if (!e.alive) return;
     if (e.onZero && e.onZero(e)) return; // bosses intercept to change phase
     e.alive = false; e.co = null; const d = e.def, sz = d.size; this.stats.kills++; this.player.addGauge(d.gauge * (1 + Math.min(mult, 40) * .02));
-    this.addScore(d.score, mult, e.x, e.y); this.fx.blast(e.x, e.y, sz, { ring: sz > 16 });
+    this.addScore(d.score, d.big ? 1 + mult / 12 : mult, e.x, e.y); // bosses pay a softer volley bonus, or one kill would decide the run
+    this.fx.blast(e.x, e.y, sz, { ring: sz > 16 });
     const n = Math.min(60, d.shards + ((mult / 4) | 0)); for (let i = 0; i < n; i++) { const a = rand(TAU), v = rand(20, 60 + sz * 3); this.item('sh', e.x + Math.cos(a) * sz * .4, e.y + Math.sin(a) * sz * .4, Math.cos(a) * v, Math.sin(a) * v + 40); }
     for (let i = Math.min(16, (sz / 7) | 0); i--;) { const a = rand(TAU), v = rand(60, 260); if (this.chunks.length < 150) this.chunks.push({ x: e.x, y: e.y, z: 0, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: rand(-60, 160), r: rand(TAU), rv: rand(-9, 9), p: rand(TAU), pv: rand(-9, 9), t: 0, s: rand(.4, .7) + sz / 130 }); }
-    if ((e.cap && (d.size > 40 || ++this.nCarrier % 2 === 1)) || (!d.big && ++this.nCap % 70 === 0)) this.item('cap', e.x, e.y, 0, 60);
+    if ((e.cap && (d.size > 40 || ++this.nCarrier % 3 === 1)) || (!d.big && ++this.nCap % 70 === 0)) this.item('cap', e.x, e.y, 0, 60);
     this.audio.play(sz > 55 ? 'boomL' : sz > 24 ? 'boomM' : 'boomS', e.x / 240);
     if (sz > 30) { this.rc.shock(e.x, e.y, clamp(sz / 2200, .012, .05)); this.rc.addShake(clamp(sz / 90, .3, 1)); this.rumble(clamp(sz / 90, .3, 1), 220); this.clearNear(e.x, e.y, sz * 2.6); }
     if (sz > 55) { this.slow(.3, .35); this.rc.flash(.35, .22, .12); for (let i = 0; i < 9; i++) this.fx.blast(e.x + rand(-sz, sz), e.y + rand(-sz * .6, sz * .6), sz * rand(.35, .6), { delay: i * .07, ring: false }); }
@@ -109,6 +111,7 @@ export class Game {
   tick(dt, inp) {
     const P = this.player, H = this.H; this.stats.time += dt;
     if (!this.over) for (const c of this.cos) c.step(dt); this.cos = this.cos.filter((c) => !c.done);
+    if (this.tut) inp = this.tut.filter(inp, dt);
     if (!this.over) P.update(dt, inp);
     // enemies
     for (const e of [...this.enemies]) {

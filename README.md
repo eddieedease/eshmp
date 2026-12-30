@@ -14,7 +14,7 @@ and go to http://localhost:8123.
 |---|---|---|---|
 | Move | Arrows / WASD | Stick / D-pad | Drag anywhere |
 | Shot | J / Z | A | Automatic |
-| Focus shot and lock-on | K / X / Shift | X / RB / RT | Button, or a second finger |
+| Focus (lock-on) | K / X / Shift | X / RB / RT | Button, or a second finger |
 | Bank power-up | C | Y / LB | Button |
 | Break | Space | LT | Button |
 | Bomb | L / V | B | Button |
@@ -22,10 +22,12 @@ and go to http://localhost:8123.
 
 Auto-fire is off by default and can be turned on in Options.
 
+The first run opens with a short tutorial. Skip it with Bank or Bomb, or replay it from Options.
+
 ## Systems
 
-- **Lock-on:** hold Focus to open a field that paints enemies, release to launch one missile per lock. Volley size is the score multiplier.
-- **Power meter:** green capsules move the cursor along SHOT, FOCUS, LOCK, WING, SHIELD, BOMB. Bank levels up the lit slot.
+- **Lock-on:** hold Focus to open a large circle that paints enemies (the guns stop meanwhile), release to launch one missile per lock. Each LOCK level gives more locks and a bigger, quicker circle. Volley size is the score multiplier.
+- **Power meter:** green capsules move the cursor along SHOT, LOCK, WING, SHIELD, BOMB. Bank levels up the lit slot.
 - **Break:** fill the gauge for a powered-up state that turns bullets into gold. Refill it during Break for Double Break.
 - **Quality:** Auto picks low, medium, high or ultra for the device, then adjusts resolution and effects to hold frame rate.
 

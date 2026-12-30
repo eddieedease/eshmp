@@ -4,8 +4,13 @@ import { FIELD_W } from '../render/renderer.js';
 
 /** The power meter. Capsules move the cursor, BANK spends it on the lit slot. */
 export const SLOTS = [
-  { id: 'shot', name: 'SHOT', max: 5 }, { id: 'focus', name: 'FOCUS', max: 5 }, { id: 'lock', name: 'LOCK', max: 5 },
+  { id: 'shot', name: 'SHOT', max: 5 }, { id: 'lock', name: 'LOCK', max: 5 },
   { id: 'wing', name: 'WING', max: 4 }, { id: 'shield', name: 'SHIELD', max: 3 }, { id: 'bomb', name: 'BOMB', max: 6 },
+];
+/** Lock-on field per level: lock capacity, full radius, seconds to open fully, seconds between locks. */
+const LOCK = [
+  { n: 12, r: 210, open: 0.85, gap: 0.042 }, { n: 18, r: 240, open: 0.7, gap: 0.032 }, { n: 26, r: 270, open: 0.56, gap: 0.024 },
+  { n: 36, r: 300, open: 0.44, gap: 0.018 }, { n: 48, r: 335, open: 0.34, gap: 0.013 },
 ];
 const GOLD = [1, 0.62, 0.16], HOT = [1, 0.32, 0.1];
 
@@ -13,12 +18,13 @@ export class Player {
   constructor(g) { this.g = g; this.reset(); }
   reset() {
     const g = this.g;
-    this.lv = { shot: 1, focus: 1, lock: 1, wing: 0, shield: 0, bomb: 3 };
+    this.lv = { shot: 1, lock: 1, wing: 0, shield: 0, bomb: 3 };
     this.cursor = -1; this.gauge = 0; this.brk = 0; this.brkT = 0; this.brkMax = 1;
     this.lives = g.diff.lives; this.dead = 0; this.inv = 3; this.fireT = 0; this.focusK = 0; this.lockR = 0; this.lockT = 0; this.locks = []; this.roll = 0; this.pods = [0, 1, 2, 3].map(() => ({ x: 0, y: 0 }));
     this.x = 0; this.y = -g.H / 2 - 60; this.intro = 1.1; this.shieldHit = 0; this.bombT = 0; this.pdx = this.pdy = 0;
   }
-  get maxLocks() { return (8 + this.lv.lock * 6) * (this.brk ? 2 : 1); }
+  get lockStats() { return LOCK[this.lv.lock - 1]; }
+  get maxLocks() { return Math.round(this.lockStats.n * (this.brk ? 1.5 : 1)); }
   get dmg() { return this.brk === 2 ? 2.2 : this.brk ? 1.55 : 1; }
 
   update(dt, inp) {
@@ -35,7 +41,8 @@ export class Player {
     this.roll = damp(this.roll, clamp((this.x - ox) / Math.max(dt, 1e-4) / 330, -1, 1) * 0.62, 10, dt);
     this.movePods(dt);
 
-    if (inp.shot || foc) { this.fireT -= dt; while (this.fireT <= 0) { this.fireT += foc ? 0.042 : 0.058; foc ? this.fireFocus() : this.fireWide(); } } else this.fireT = 0;
+    // Focus is purely lock-on: the guns stay silent while it is held.
+    if (inp.shot && !foc) { this.fireT -= dt; while (this.fireT <= 0) { this.fireT += 0.058; this.fireWide(); } } else this.fireT = 0;
     this.updateLock(dt, foc);
     if (inp.pBank) this.bank();
     if (inp.pBreak) this.tryBreak();
@@ -58,23 +65,17 @@ export class Player {
     for (let i = 0; i < this.lv.wing; i++) { const p = this.pods[i], s = i % 2 ? 1 : -1; this.shot(p.x, p.y + 8, up - s * (0.05 + (i >> 1) * 0.1), 1050, 1.8, 28, 8, c); }
     this.g.audio.play('shot');
   }
-  fireFocus() {
-    const L = this.lv.focus, up = Math.PI / 2, b = this.brk, c = b ? HOT : [1, 0.5, 0.12];
-    const n = 1 + (L >> 1); for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * 8; this.shot(this.x + o, this.y + 22, up, 1350, (4.2 + L * 1.3) / n, 58 + b * 10, 9 + L * 1.1 + b * 3, c); }
-    for (let i = 0; i < this.lv.wing; i++) { const p = this.pods[i]; this.shot(p.x, p.y + 8, up, 1350, 1.35, 40, 7, c); }
-    this.g.audio.play('focus');
-  }
 
   /* ---- Lock-on: hold to grow the field and paint targets, release to launch ---- */
   updateLock(dt, foc) {
-    const g = this.g, R = (92 + this.lv.lock * 24) * (this.brk ? 1.35 : 1);
+    const g = this.g, S = this.lockStats, R = S.r * (this.brk ? 1.15 : 1);
     if (foc) {
       if (!this.wasFoc) g.audio.play('lockOpen');
-      this.lockR = damp(this.lockR, R, 7, dt); this.lockT -= dt;
+      this.lockR = Math.min(R, this.lockR + (R / S.open) * (this.brk ? 1.4 : 1) * dt); this.lockT -= dt;
       this.locks = this.locks.filter((e) => e.alive);
       let guard = 0;
-      while (this.lockT <= 0 && guard++ < 6) {
-        this.lockT += this.brk ? 0.018 : 0.045 - this.lv.lock * 0.004;
+      while (this.lockT <= 0 && guard++ < 8) {
+        this.lockT += S.gap * (this.brk ? 0.7 : 1);
         if (this.locks.length >= this.maxLocks) break;
         let best = null, bd = 1e9;
         for (const e of g.enemies) {
@@ -96,7 +97,7 @@ export class Player {
     const g = this.g, n = this.locks.length, volley = { n };
     this.locks.forEach((e, i) => {
       e.locks = 0; const s = i % 2 ? 1 : -1, a = -Math.PI / 2 + s * (0.35 + 1.15 * ((i >> 1) / Math.max(1, n / 2)));
-      g.missiles.push({ x: this.x + s * 10, y: this.y - 4, a, spd: 330 + rand(120), e, t: 0, delay: (i >> 1) * 0.011, volley, dmg: (15 + this.lv.lock * 4) * this.dmg, trail: [], w: rand(TAU) });
+      g.missiles.push({ x: this.x + s * 10, y: this.y - 4, a, spd: 330 + rand(120), e, t: 0, delay: (i >> 1) * 0.011, volley, dmg: (19 + this.lv.lock) * this.dmg, trail: [], w: rand(TAU) });
     });
     this.locks = []; g.audio.play('launch', n); g.rumble(0.25 + Math.min(0.5, n / 50), 130);
     if (n > 2) g.text.pop('×' + n, this.x, this.y + 40, Math.min(40, 18 + n), [1, .72, .2], .8);
@@ -112,7 +113,7 @@ export class Player {
   }
   bank() {
     const g = this.g; if (this.cursor < 0) return g.audio.play('deny');
-    const s = SLOTS[this.cursor]; this.cursor = -1; this.lv[s.id]++; g.stats.banked++; if (g.save.data.banks < 3) { g.save.data.banks++; g.save.write(); }
+    const s = SLOTS[this.cursor]; this.cursor = -1; this.lv[s.id]++; g.stats.banked++; if (!g.tut && g.save.data.banks < 3) { g.save.data.banks++; g.save.write(); }
     const mx = this.lv[s.id] >= s.max; g.text.pop(`${s.name} ${s.id === 'bomb' ? '+1' : mx ? 'MAX' : 'LV' + this.lv[s.id]}`, this.x, this.y + 46, 26, [.35, 1, .68], 1.1);
     g.audio.play('bank'); g.fx.spawn(3, this.x, this.y, 4, 0, 0, 0, 14, 84, .45, .2, 1.1, .6, 1); g.fx.sparks(this.x, this.y, 22, 240, 2, .5, [.3, 1.3, .7]); g.rumble(.35, 120);
   }
@@ -131,11 +132,11 @@ export class Player {
     for (let i = 0; i < 18; i++) g.fx.blast(rand(-230, 230), rand(-g.H / 2, g.H / 2), rand(50, 95), { delay: i * .07, ring: i % 3 === 0 });
   }
   hit() {
-    const g = this.g; if (this.inv > 0 || this.dead > 0 || g.god) return;
+    const g = this.g; if (this.inv > 0 || this.dead > 0 || g.god || g.tut) return;
     if (this.lv.shield > 0) { this.lv.shield--; this.inv = 1.3; this.shieldHit = 1; g.clearNear(this.x, this.y, 130); g.audio.play('shield'); g.rc.addShake(.6); g.rc.shock(this.x, this.y, .03); g.rumble(.7, 200); g.text.pop('SHIELD LOST', this.x, this.y + 40, 18, [.5, .85, 1], .9); return; }
     g.stats.deaths++; this.lives--; this.dead = 1.3; this.brk = 0; this.gauge *= .4; this.locks.forEach((e) => { e.locks = 0; }); this.locks = []; this.lockR = 0; this.wasFoc = false;
     // Lose a level from the two strongest systems, and leave capsules to win back.
-    ['shot', 'focus', 'lock', 'wing'].filter((k) => this.lv[k] > (k === 'wing' ? 0 : 1)).sort((a, b) => this.lv[b] - this.lv[a]).slice(0, 2).forEach((k) => this.lv[k]--);
+    ['shot', 'lock', 'wing'].filter((k) => this.lv[k] > (k === 'wing' ? 0 : 1)).sort((a, b) => this.lv[b] - this.lv[a]).slice(0, 2).forEach((k) => this.lv[k]--);
     this.lv.bomb = Math.max(this.lv.bomb, 2);
     for (let i = 0; i < 3; i++) g.item('cap', this.x + (i - 1) * 40, this.y + 60, (i - 1) * 60, 240);
     g.fx.blast(this.x, this.y, 60); g.fx.sparks(this.x, this.y, 80, 520, 2.4, 1, [1.5, .6, .3]); g.audio.play('death'); g.rc.addShake(1.2); g.rc.flash(.8, .1, .08); g.rc.shock(this.x, this.y, .06); g.slow(.15, .7); g.rumble(1, 600); g.clearBullets(false);

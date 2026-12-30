@@ -24,15 +24,23 @@ export class UI {
     const live = P.brk > 0, full = P.gauge >= 1 && P.brk < 2, k = live && !full ? P.brkT / P.brkMax : P.gauge; this.set('bk', Math.round(k * 200), (v) => { $('#h-brk i').style.transform = `scaleX(${v / 200})`; });
     this.set('bs', `${P.brk}${full}`, () => { $('#h-brk').className = `brk${full ? ' full' : ''}${live ? ' live' : ''}`; $('.tb.break').classList.toggle('hot', full); });
     this.set('bt', full ? (live ? 'DOUBLE READY' : 'READY') : live ? `${P.brk === 2 ? 'DOUBLE ' : ''}${P.brkT.toFixed(1)}` : `${Math.floor(P.gauge * 100)}%`, (v) => { $('#h-brk em').textContent = v; });
-    this.bankTip(g);
+    this.tutorial(g); this.bankTip(g);
     const b = g.boss; this.set('bo', !!b && !b.armor || !!b && b.phase > 0, (v) => { $('#h-boss').hidden = !v; });
     if (b) { this.set('bn', b.name, T('#b-name')); this.set('bp', b.phases - b.phase - 1, (v) => T('#b-pips')('◆'.repeat(Math.max(0, v)))); this.set('bT', Math.max(0, b.tl).toFixed(0), T('#b-time')); this.set('bh', Math.round(Math.max(0, b.hp / b.max) * 300), (v) => { $('#h-boss i').style.transform = $('#h-boss u').style.transform = `scaleX(${v / 300})`; }); }
   }
   banner(t, cls = '', sub = '') { const d = document.createElement('div'); d.className = cls; d.textContent = t; if (sub) { const s = document.createElement('small'); s.textContent = sub; d.append(s); } $('#banner').replaceChildren(d); clearTimeout(this.bT); this.bT = setTimeout(() => d.remove(), 2200); }
   warning(name) { const w = $('#warning'); w.querySelector('span').textContent = name; w.hidden = false; clearTimeout(this.wT); this.wT = setTimeout(() => { w.hidden = true; }, 3000); }
+  tutorial(g) {
+    const d = this.app.input.device, T = g.tut;
+    this.set('tut', T?.step ? `${T.step}|${d}` : '', (key) => {
+      document.querySelectorAll('.hl').forEach((e) => e.classList.remove('hl')); const el = $('#tut'); el.hidden = !key; if (!key) return;
+      const v = T.view(d); el.querySelector('b').innerHTML = v.title; el.querySelector('p').textContent = v.text; el.querySelector('.skip').innerHTML = v.skip;
+      el.querySelector('.dots').innerHTML = v.i < 0 ? '' : Array.from({ length: v.n }, (_, i) => `<i class="${i <= v.i ? 'on' : ''}"></i>`).join(''); if (v.hl) document.querySelectorAll(v.hl).forEach((e) => e.classList.add('hl'));
+    });
+  }
   /** First-capsule lesson. Follows the cursor and the input device; goes away for good after three banks. */
   bankTip(g) {
-    const P = g.player, s = this.app.save.data, on = s.banks < 3 && P.cursor >= 0 && P.dead <= 0 && !g.over && !g.done;
+    const P = g.player, s = this.app.save.data, on = s.banks < 3 && !g.tut && P.cursor >= 0 && P.dead <= 0 && !g.over && !g.done;
     this.set('tip', on ? `${P.cursor}|${this.app.input.device}` : '', (v) => {
       $('#tip').hidden = !v; if (!v) return;
       const key = { key: 'Press <kbd>C</kbd>', pad: 'Press <kbd>Y</kbd> or <kbd>LB</kbd>', touch: 'Tap <kbd>BANK</kbd>' }[this.app.input.device];
@@ -71,12 +79,12 @@ export class UI {
       { t: 'QUALITY', val: () => (s.quality === 'auto' ? `Auto (${this.app.rc.tier})` : s.quality[0].toUpperCase() + s.quality.slice(1)), adj: (d) => { s.quality = Q[(Q.indexOf(s.quality) + d + Q.length) % Q.length]; }, h: 'Auto picks a level for this device and adjusts it to keep the game smooth.' },
       { t: 'MUSIC', val: () => bar(s.music), adj: rng('music', 0, 10) }, { t: 'SOUND', val: () => bar(s.sfx), adj: rng('sfx', 0, 10) },
       { t: 'SCREEN SHAKE', val: () => SHAKE[s.shake], adj: (d) => { s.shake = (s.shake + d + 3) % 3; } }, { t: 'AUTO-FIRE', val: () => on(s.autofire), adj: tog('autofire'), h: 'Fire without holding the button. Touch controls always fire automatically.' },
-      { t: 'VIBRATION', val: () => on(s.rumble), adj: tog('rumble'), h: 'Controller rumble and phone vibration.' }, { t: 'TOUCH SPEED', val: () => s.sens.toFixed(1) + '×', adj: (d) => { s.sens = Math.max(.8, Math.min(2.4, +(s.sens + d * .1).toFixed(1))); }, h: 'How far the ship moves for each swipe.' }, { t: 'BACK', go: back },
+      { t: 'VIBRATION', val: () => on(s.rumble), adj: tog('rumble'), h: 'Controller rumble and phone vibration.' }, { t: 'TOUCH SPEED', val: () => s.sens.toFixed(1) + '×', adj: (d) => { s.sens = Math.max(.8, Math.min(2.4, +(s.sens + d * .1).toFixed(1))); }, h: 'How far the ship moves for each swipe.' }, { t: 'TUTORIAL', val: () => on(s.tutorial), adj: tog('tutorial'), h: 'Play the tutorial at the start of the next run.' }, { t: 'BACK', go: back },
     ], back);
   }
   how(back) {
     this.open('sheet', `<div class="card"><h2>How to play</h2>
-      <p><b>Focus</b> slows you down and opens the lock-on field. Everything it touches gets painted. Let go to launch a missile at every lock: the bigger the volley, the higher the score multiplier.</p>
+      <p><b>Focus</b> stops your guns, slows you down and opens a huge lock-on circle. Everything it reaches gets painted. Let go to launch a missile at every lock: the bigger the volley, the higher the score multiplier.</p>
       <p><b>Bank</b> green capsules move the light along the power meter. Press Bank to spend them on the lit system. Cash in early, or hold out for the one you want.</p>
       <p><b>Break</b> when the red gauge is full, triggers double damage and double locks, and turns all bullets into gold. Fill it again before it ends for Double Break.</p>
       <table><tr><th></th><th>Keyboard</th><th>Controller</th><th>Touch</th></tr><tr><td>Move</td><td>Arrows / WASD</td><td>Stick / D-pad</td><td>Drag anywhere</td></tr><tr><td>Shot</td><td>J / Z</td><td>A</td><td>Automatic</td></tr><tr><td>Focus</td><td>K / X / Shift</td><td>X / RB / RT</td><td>Button or 2nd finger</td></tr><tr><td>Bank</td><td>C</td><td>Y / LB</td><td>Button</td></tr><tr><td>Break</td><td>Space</td><td>LT</td><td>Button</td></tr><tr><td>Bomb</td><td>L / V</td><td>B</td><td>Button</td></tr></table>

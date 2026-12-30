@@ -17,10 +17,11 @@ and go to http://localhost:8123.
 | Focus (lock-on) | K | X / RB / RT | Button, or a second finger |
 | Bank | L | B / Y / LB / LT | Button |
 | Pause | Esc / P | Start | II |
+| Fullscreen | F | Options | Corner icon (where the browser allows it) |
 
 Auto-fire is off by default and can be turned on in Options.
 
-The first run opens with a short tutorial. Skip it with Bank, or replay it from Options.
+Every run opens with a short tutorial. Hold Bank to skip it.
 
 ## Systems
 

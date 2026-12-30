@@ -38,7 +38,7 @@ export class UI {
   banner(t, cls = '', sub = '') { const d = document.createElement('div'); d.className = cls; d.textContent = t; if (sub) { const s = document.createElement('small'); s.textContent = sub; d.append(s); } $('#banner').replaceChildren(d); clearTimeout(this.bT); this.bT = setTimeout(() => d.remove(), 2200); }
   warning(name) { const w = $('#warning'); w.querySelector('span').textContent = name; w.hidden = false; clearTimeout(this.wT); this.wT = setTimeout(() => { w.hidden = true; }, 3000); }
   tutorial(g) {
-    const d = this.app.input.device, T = g.tut;
+    const d = this.app.input.device, T = g.tut; this.set('tsk', T ? Math.round(T.hold * 100) : 0, (v) => { const e = $('#tut .skip'); e.style.setProperty('--p', v + '%'); e.classList.toggle('on', v > 0); });
     this.set('tut', T?.step ? `${T.step}|${d}` : '', (key) => {
       document.querySelectorAll('.hl').forEach((e) => e.classList.remove('hl')); const el = $('#tut'); el.hidden = !key; if (!key) return;
       const v = T.view(d); el.querySelector('b').innerHTML = v.title; el.querySelector('p').textContent = v.text; el.querySelector('.skip').innerHTML = v.skip;
@@ -77,7 +77,7 @@ export class UI {
       { t: 'MODE', val: () => DIFFS[s.diff].name + (s.hi[s.diff] ? ` · ${fmt(s.hi[s.diff])}` : ''), adj: (d) => { s.diff = D[(D.indexOf(s.diff) + d + 3) % 3]; this.items[1].h = H[s.diff]; }, h: H[s.diff] },
       { t: 'OPTIONS', h: 'Graphics quality, volume and controls.', go: () => this.options(() => this.title(2)) },
       { t: 'HOW TO PLAY', h: 'Lock-on, the power bar and Mayhem.', go: () => this.how(() => this.title(3)) },
-      { t: 'FULLSCREEN', h: 'Toggle fullscreen.', go: () => this.app.fullscreen(true) },
+      ...(this.app.canFull ? [{ t: 'FULLSCREEN', h: 'Toggle fullscreen. On a keyboard, press F at any time.', go: () => this.app.fullscreen(true) }] : []),
     ]); this.sel(i, true);
   }
   options(back) {
@@ -86,7 +86,7 @@ export class UI {
       { t: 'QUALITY', val: () => (s.quality === 'auto' ? `Auto (${this.app.rc.tier})` : s.quality[0].toUpperCase() + s.quality.slice(1)), adj: (d) => { s.quality = Q[(Q.indexOf(s.quality) + d + Q.length) % Q.length]; }, h: 'Auto picks a level for this device and adjusts it to keep the game smooth.' },
       { t: 'MUSIC', val: () => bar(s.music), adj: rng('music', 0, 10) }, { t: 'SOUND', val: () => bar(s.sfx), adj: rng('sfx', 0, 10) },
       { t: 'SCREEN SHAKE', val: () => SHAKE[s.shake], adj: (d) => { s.shake = (s.shake + d + 3) % 3; } }, { t: 'AUTO-FIRE', val: () => on(s.autofire), adj: tog('autofire'), h: 'Fire without holding the button. Touch controls always fire automatically.' },
-      { t: 'VIBRATION', val: () => on(s.rumble), adj: tog('rumble'), h: 'Controller rumble and phone vibration.' }, { t: 'TOUCH SPEED', val: () => s.sens.toFixed(1) + '×', adj: (d) => { s.sens = Math.max(.8, Math.min(2.4, +(s.sens + d * .1).toFixed(1))); }, h: 'How far the ship moves for each swipe.' }, { t: 'TUTORIAL', val: () => on(s.tutorial), adj: tog('tutorial'), h: 'Play the tutorial at the start of the next run.' }, { t: 'BACK', go: back },
+      { t: 'VIBRATION', val: () => on(s.rumble), adj: tog('rumble'), h: 'Controller rumble and phone vibration.' }, { t: 'TOUCH SPEED', val: () => s.sens.toFixed(1) + '×', adj: (d) => { s.sens = Math.max(.8, Math.min(2.4, +(s.sens + d * .1).toFixed(1))); }, h: 'How far the ship moves for each swipe.' }, { t: 'BACK', go: back },
     ], back);
   }
   how(back) {
@@ -94,7 +94,7 @@ export class UI {
       <p><b>Focus</b> stops your guns, slows you down and opens a huge lock-on circle. Everything it reaches gets painted. Let go to launch a missile at every lock: the bigger the volley, the higher the score multiplier.</p>
       <p><b>The bar</b> at the bottom fills as you destroy enemies and grab green capsules. One button, Bank, and your timing decides: press early for a bomb, wait for Shot, Lock, Wing or Shield.</p>
       <p><b>Mayhem</b> is at the end of the bar: maximum firepower, a missile storm and extra enemies to feast on. A second bar appears; fill that too and press Bank again for <b>Ultimate Mayhem</b>.</p>
-      <table><tr><th></th><th>Keyboard</th><th>Controller</th><th>Touch</th></tr><tr><td>Move</td><td>Arrows / WASD</td><td>Stick / D-pad</td><td>Drag anywhere</td></tr><tr><td>Shot</td><td>J</td><td>A</td><td>Automatic</td></tr><tr><td>Focus</td><td>K</td><td>X / RB / RT</td><td>Button or 2nd finger</td></tr><tr><td>Bank</td><td>L</td><td>B / Y / LB / LT</td><td>Button</td></tr></table>
+      <table><tr><th></th><th>Keyboard</th><th>Controller</th><th>Touch</th></tr><tr><td>Move</td><td>Arrows / WASD</td><td>Stick / D-pad</td><td>Drag anywhere</td></tr><tr><td>Shot</td><td>J</td><td>A</td><td>Automatic</td></tr><tr><td>Focus</td><td>K</td><td>X / RB / RT</td><td>Button or 2nd finger</td></tr><tr><td>Bank</td><td>L</td><td>B / Y / LB / LT</td><td>Button</td></tr><tr><td>Fullscreen</td><td>F</td><td>Options</td><td>Corner icon</td></tr></table>
       <p>Only the small dot in the middle of your ship can be hit.</p><div class="list"></div></div>`, [{ t: 'BACK', go: back }], back);
   }
   pause() { const back = () => this.app.resume(); this.open('sheet', `<div class="card"><h2>Paused</h2><div class="list"></div></div>`, [{ t: 'RESUME', go: back }, { t: 'OPTIONS', go: () => this.options(() => this.pause()) }, { t: 'HOW TO PLAY', go: () => this.how(() => this.pause()) }, { t: 'RESTART', go: () => this.app.play() }, { t: 'QUIT TO TITLE', go: () => this.app.toTitle() }], back); }

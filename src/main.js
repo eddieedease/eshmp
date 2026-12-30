@@ -23,6 +23,10 @@ class App {
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.state === 'play') this.pause(); this.audio.suspend(document.hidden); this.gov.skip = 1; });
     document.addEventListener('contextmenu', (e) => e.preventDefault());
     rc.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.state === 'play') this.pause(); });
+    // Fullscreen: F on a keyboard, the corner icon on touch screens. iPhone Safari has no page fullscreen, so the icon stays hidden there.
+    this.canFull = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled); const fb = document.querySelector('#full'); fb.hidden = !this.canFull; fb.addEventListener('click', () => this.fullscreen(true));
+    addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.fullscreen(true); });
+    const fc = () => { fb.classList.toggle('on', !!(document.fullscreenElement || document.webkitFullscreenElement)); this.gov.skip = 1; }; document.addEventListener('fullscreenchange', fc); document.addEventListener('webkitfullscreenchange', fc);
     this.applySettings(); rc.resize(); this.toTitle(); this.last = performance.now(); requestAnimationFrame((t) => this.loop(t));
   }
   applySettings() {
@@ -34,7 +38,13 @@ class App {
   pause() { if (this.state !== 'play' || this.ui.isOpen) return; this.state = 'pause'; this.audio.pause(true); this.ui.pause(); }
   resume() { this.ui.close(); this.state = 'play'; this.audio.pause(false); this.input.edge = {}; this.gov.skip = 1; }
   toTitle() { this.game.stop(); this.stage.reset(); this.stage.jump(1); this.stage.targetSpeed = 120; this.state = 'title'; this.audio.pause(false); this.audio.music('title'); document.querySelector('#hud').hidden = true; body.classList.remove('playing'); this.ui.clearHud(); this.ui.title(); }
-  fullscreen(toggle) { const d = document, el = d.documentElement; if (d.fullscreenElement) { if (toggle) d.exitFullscreen(); return; } (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el, { navigationUI: 'hide' })?.catch?.(() => {}); }
+  /** Without `toggle` this only enters, and only if the player has not left fullscreen on purpose. */
+  fullscreen(toggle) {
+    const d = document, el = d.documentElement; if (!this.canFull) return;
+    if (d.fullscreenElement || d.webkitFullscreenElement) { if (toggle) { this.noFull = true; (d.exitFullscreen || d.webkitExitFullscreen).call(d)?.catch?.(() => {}); } return; }
+    if (toggle) this.noFull = false; else if (this.noFull) return;
+    (el.requestFullscreen || el.webkitRequestFullscreen).call(el, { navigationUI: 'hide' })?.catch?.(() => {});
+  }
   titleScene(m, s, t) {
     const rc = this.rc, port = rc.portrait, x = port ? 0 : rc.viewH * rc.camera.aspect * .23, y = rc.camY + (port ? rc.viewH * .2 : 0) + Math.sin(t * .9) * 8, k = port ? 5 : 7.4, r = Math.sin(t * .5) * .5, rz = port ? -.2 : .32;
     m.push('player', x, y, 60, rz, r, k); const fl = (ox, oy, l, w) => { const c = Math.cos(rz), n = Math.sin(rz), X = ox * Math.cos(r) * k, Y = oy * k; s.push(x + X * c - Y * n, y + (X * n + Y * c) * .9, 50, rz - Math.PI / 2, l * k, w * k, FX.FLAME, ox, .3, .8, 1.15); }; fl(0, -31, 26, 7); fl(7, -27, 20, 5); fl(-7, -27, 20, 5);
@@ -43,7 +53,7 @@ class App {
   loop(now) {
     requestAnimationFrame((t) => this.loop(t)); const raw = Math.min(.1, (now - this.last) / 1000); this.last = now; this.gov.tick(raw); this.step(Math.min(raw, 1 / 24)); }
   step(dt, draw = true) {
-    const inp = (this.input.scale = this.rc.pxScale, this.input.frame(dt)); if (this.ui.isOpen) { inp.pBank = false; }
+    const inp = (this.input.scale = this.rc.pxScale, this.input.frame(dt)); if (this.ui.isOpen) { inp.pBank = inp.bank = false; }
     if (this.state !== 'pause') { this.game.update(dt, inp); this.rc.update(dt); } if (!draw) return; this.game.draw(); if (this.state !== 'title') this.ui.frame(this.game); this.rc.render();
   }
 }

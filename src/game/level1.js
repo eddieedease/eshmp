@@ -40,7 +40,7 @@ export function* level1(g) {
   const HOOK = [[-.35, -.08], [-.35, .35], [-.6, .55], [-1.25, .45]];
 
   /* ---- ACT 1: open water ---- */
-  if (g.save.data.tutorial) yield* tutorial(g);
+  if (!g.noTutorial) yield* tutorial(g);
   yield 1.2; g.ui.banner('STAGE 1', 'stage', 'THE DROWNED CAPITAL'); yield 2;
   wave('drone', 14, .13, SNAKE, 4.4, { cap: true }); yield 2.2;
   wave('drone', 14, .13, flip(SNAKE), 4.4, { cap: true, fire: f.one(1), every: 3 }); yield 2.6;

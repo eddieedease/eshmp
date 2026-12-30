@@ -42,7 +42,7 @@ export class Input {
   frame(dt) {
     this.pollPad(dt); let mx = (this.down('r') ? 1 : 0) - (this.down('l') ? 1 : 0), my = (this.down('u') ? 1 : 0) - (this.down('d') ? 1 : 0); if (mx && my) { mx *= .7071; my *= .7071; } if (!mx && !my) [mx, my] = this.ax;
     const s = this.save.data, touching = this.fingers.size > 0, t = this.touch, sens = (s.sens || 1.3) / this.scale, focus = this.down('focus') || this.fingers.size > 1;
-    const o = { mx, my, dx: t.dx * sens, dy: t.dy * sens, shot: this.down('shot') || s.autofire || touching || this.device === 'touch', focus, pBank: !!this.edge.bank };
+    const o = { mx, my, dx: t.dx * sens, dy: t.dy * sens, shot: this.down('shot') || s.autofire || touching || this.device === 'touch', focus, pBank: !!this.edge.bank, bank: this.down('bank') };
     t.dx = t.dy = 0; this.edge = {}; return o;
   }
   rumble(p, ms) {

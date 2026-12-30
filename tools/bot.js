@@ -2,7 +2,7 @@
 // Runs the simulation headlessly (far faster than real time) and reports balance numbers.
 import { SLOTS } from '../src/game/player.js';
 
-export function freeze() { app.loop = () => {}; app.gov.auto = false; app.save.write = () => {}; app.save.data.tutorial = false; }
+export function freeze() { app.loop = () => {}; app.gov.auto = false; app.save.write = () => {}; app.game.noTutorial = true; }
 export function show() { app.step(1 / 60); app.ui.clearHud(); }
 // Upgrades the weakest system, saving every third purchase for Mayhem; takes Ultimate whenever it is ready.
 function plan(P) {

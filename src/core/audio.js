@@ -84,6 +84,8 @@ export class Audio {
     for (const k in SFX) { this.buf[k] = make(c, SFX[k][0], SFX[k][1]); }
     for (const k of ['title', 'stage', 'boss']) { try { this.song[k] = await SONGS[k](); } catch (e) { console.warn('music render failed', k, e); } if (this.want === k) this.music(k); }
   }
+  /** Speed the music up during Mayhem. */
+  rate(v) { this.speed = v; if (this.cur) this.cur.s.playbackRate.setTargetAtTime(v, this.ctx.currentTime, .25); }
   volumes() { if (!this.ctx) return; this.sfxBus.gain.value = (this.save.data.sfx / 10) ** 1.5; this.musBus.gain.value = (this.save.data.music / 10) ** 1.5 * .62; }
   suspend(v) { if (!this.ctx) return; v ? this.ctx.suspend() : this.ctx.resume(); }
   pause(v) { if (this.ctx) this.duck.gain.setTargetAtTime(v ? .25 : 1, this.ctx.currentTime, .08); }
@@ -95,6 +97,6 @@ export class Audio {
   music(name, fade = .5) {
     this.want = name; if (!this.ctx) return; const t = this.ctx.currentTime; if (this.cur && this.cur.name === name) return;
     if (this.cur) { const { g, s } = this.cur; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + fade); s.stop(t + fade + .1); this.cur = null; } if (!name || !this.song[name]) return;
-    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = this.song[name]; s.loop = true; g.gain.value = 1; s.connect(g).connect(this.musBus); s.start(); this.cur = { name, s, g };
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain(); s.buffer = this.song[name]; s.loop = true; s.playbackRate.value = this.speed || 1; g.gain.value = 1; s.connect(g).connect(this.musBus); s.start(); this.cur = { name, s, g };
   }
 }

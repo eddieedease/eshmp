@@ -13,22 +13,20 @@ and go to http://localhost:8123.
 | | Keyboard | Controller | Touch |
 |---|---|---|---|
 | Move | Arrows / WASD | Stick / D-pad | Drag anywhere |
-| Shot | J / Z | A | Automatic |
-| Focus (lock-on) | K / X / Shift | X / RB / RT | Button, or a second finger |
-| Bank power-up | C | Y / LB | Button |
-| Break | Space | LT | Button |
-| Bomb | L / V | B | Button |
+| Shot | J | A | Automatic |
+| Focus (lock-on) | K | X / RB / RT | Button, or a second finger |
+| Bank | L | B / Y / LB / LT | Button |
 | Pause | Esc / P | Start | II |
 
 Auto-fire is off by default and can be turned on in Options.
 
-The first run opens with a short tutorial. Skip it with Bank or Bomb, or replay it from Options.
+The first run opens with a short tutorial. Skip it with Bank, or replay it from Options.
 
 ## Systems
 
 - **Lock-on:** hold Focus to open a large circle that paints enemies (the guns stop meanwhile), release to launch one missile per lock. Each LOCK level gives more locks and a bigger, quicker circle. Volley size is the score multiplier.
-- **Power meter:** green capsules move the cursor along SHOT, LOCK, WING, SHIELD, BOMB. Bank levels up the lit slot.
-- **Break:** fill the gauge for a powered-up state that turns bullets into gold. Refill it during Break for Double Break.
+- **Power bar:** kills and green capsules fill one bar, lighting BOMB, SHOT, LOCK, WING, SHIELD and finally MAYHEM. One button, Bank, spends whatever is lit: press early for an instant bomb, wait for upgrades or Mayhem. Anything beyond the slot's cost is kept.
+- **Mayhem:** maximum firepower, an automatic missile storm, extra enemies, and kills turn bullets into gold. It opens a second bar; fill it for Ultimate Mayhem, which adds giant lasers and invincibility.
 - **Quality:** Auto picks low, medium, high or ultra for the device, then adjusts resolution and effects to hold frame rate.
 
 ## Code map

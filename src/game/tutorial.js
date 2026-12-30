@@ -1,4 +1,5 @@
 import { hold } from './enemies.js';
+import { SEG } from './player.js';
 import { COL } from './bullets.js';
 
 const k = (...a) => a.map((x) => `<kbd>${x}</kbd>`).join(' ');
@@ -7,25 +8,27 @@ const STEPS = {
   move: { t: { key: `Move with ${k('W', 'A', 'S', 'D')}`, pad: `Move with the ${k('stick')}`, touch: 'Drag anywhere to move' }, s: 'Only the small red dot in the middle of your ship can be hit.' },
   shot: { t: { key: `Hold ${k('J')} to shoot`, pad: `Hold ${k('A')} to shoot`, touch: 'Your ship shoots by itself' }, s: 'Clear out these drones.' },
   focus: { t: { key: `Hold ${k('K')}, then let go`, pad: `Hold ${k('X')} or ${k('RB')}, then let go`, touch: `Hold ${k('FOCUS')}, then let go` }, s: 'Get close: the circle locks on to everything it reaches. Letting go fires a missile at every lock, and more locks score higher.', hl: '.tb.focus' },
-  grab: { t: { all: 'Fly into the green capsule' }, s: 'Each capsule moves the light one step along the power meter.', hl: '#h-meter' },
-  bank: { t: { key: `Press ${k('C')} to bank it`, pad: `Press ${k('Y')} or ${k('LB')} to bank it`, touch: `Tap ${k('BANK')}` }, s: 'Banking upgrades whatever is lit. You can also wait: another capsule moves the light to the next upgrade.', hl: '#h-meter, .tb.bank' },
-  brk: { t: { key: `Press ${k('Space')} to Break`, pad: `Press ${k('LT')} to Break`, touch: `Tap ${k('BREAK')}` }, s: 'Destroying enemies fills this gauge. When it is full, Break turns every bullet into gold and powers up your weapons.', hl: '#h-brk, .tb.break' },
-  bomb: { t: { key: `Press ${k('L')} for a bomb`, pad: `Press ${k('B')} for a bomb`, touch: `Tap ${k('BOMB')}` }, s: 'A bomb clears the screen when you are cornered. Your bombs and ships are shown here.', hl: '.stat.bombs, .stat.lives, .tb.bomb' },
+  grab: { t: { all: 'Now let the bar fill further' }, s: 'Destroyed enemies fill it a little, green capsules a lot. The further it gets, the better the upgrade that lights up. Grab these.', hl: '#bar' },
+  bank: { t: { key: `Press ${k('L')} to bank`, pad: `Press ${k('B')} or ${k('Y')} to bank`, touch: `Tap ${k('BANK')}` }, s: 'You waited, so the same button now buys a permanent upgrade. When you press decides what you get.', hl: '#bar, .tb.bank' },
+  brk: { t: { key: `Full bar: press ${k('L')}`, pad: `Full bar: press ${k('B')} or ${k('Y')}`, touch: `Full bar: tap ${k('BANK')}` }, s: 'The end of the bar is MAYHEM: maximum firepower, missiles everywhere, and every kill turns bullets into gold.', hl: '#bar, .tb.bank' },
+  ult: { t: { key: `Again! Press ${k('L')}`, pad: `Again! Press ${k('B')} or ${k('Y')}`, touch: `Again! Tap ${k('BANK')}` }, s: 'During Mayhem a second bar appears. Fill it before time runs out for ULTIMATE MAYHEM. This one is on the house.', hl: '#bar, .tb.bank' },
+  bomb: { t: { key: `Press ${k('L')} for a bomb`, pad: `Press ${k('B')} for a bomb`, touch: `Tap ${k('BANK')} for a bomb` }, s: 'The bar at the bottom has reached BOMB, its first stop. Bank spends whatever is lit, so pressing early gets you out of trouble.', hl: '#bar, .tb.bank' },
   end: { t: { all: 'Ready. Good hunting!' }, s: 'You can replay this from Options.' },
 };
-const ORDER = ['move', 'shot', 'focus', 'grab', 'bank', 'brk', 'bomb'];
+const ORDER = ['move', 'shot', 'focus', 'bomb', 'grab', 'bank', 'brk', 'ult'];
+
+const BANKS = ['bomb', 'bank', 'brk', 'ult']; // steps where Bank is the lesson, not the skip button
 
 export class Tutorial {
   constructor(g) { this.g = g; this.step = null; this.age = 0; this.skip = false; }
-  /** Bank or Bomb skips the tutorial, except on the step that teaches that very button. */
+  /** Bank skips the tutorial, except on the steps that teach Bank itself. */
   filter(inp, dt) {
     this.age += dt; const s = this.step, late = this.age > 0.5; // short grace so a double tap cannot skip by accident
-    if (late && s !== 'end' && ((inp.pBank && s !== 'bank') || (inp.pBomb && s !== 'bomb'))) { this.skip = true; this.g.audio.play('back'); }
-    return { ...inp, pBank: inp.pBank && s === 'bank' && !this.skip, pBomb: inp.pBomb && s === 'bomb' && !this.skip, pBreak: inp.pBreak && s === 'brk' && !this.skip };
+    if (late && s !== 'end' && inp.pBank && !BANKS.includes(s)) { this.skip = true; this.g.audio.play('back'); }
+    return { ...inp, pBank: inp.pBank && BANKS.includes(s) && !this.skip };
   }
   skipHint(d) {
-    if (this.step === 'end') return ''; const bank = this.step !== 'bank', bomb = this.step !== 'bomb', n = { key: ['C', 'L'], pad: ['Y', 'B'], touch: ['BANK', 'BOMB'] }[d];
-    return `Skip tutorial: ${[bank && n[0], bomb && n[1]].filter(Boolean).map((x) => k(x)).join(' or ')}`;
+    return this.step === 'end' || BANKS.includes(this.step) ? '' : `Skip tutorial: ${k({ key: 'L', pad: 'B', touch: 'BANK' }[d])}`;
   }
   view(d) { const s = STEPS[this.step]; return s && { title: s.t[d] || s.t.all, text: s.s, hl: s.hl, skip: this.skipHint(d), i: ORDER.indexOf(this.step), n: ORDER.length }; }
 }
@@ -40,13 +43,15 @@ export function* tutorial(g) {
     yield 1.2; go('move'); let ox = P.x, oy = P.y, dist = 0; yield until(() => { dist += Math.hypot(P.x - ox, P.y - oy); ox = P.x; oy = P.y; return dist > 260; }); if (T.skip) return; yield 0.4;
     go('shot'); const k0 = g.stats.kills; yield* practise('drone', 10, () => g.stats.kills - k0 >= 8); if (T.skip) return; wipe(); yield 0.4;
     go('focus'); g.stats.maxLock = 0; yield* practise('disc', 10, () => g.stats.maxLock >= 3); if (T.skip) return; yield 1.3; wipe();
-    go('grab'); P.cursor = -1; while (!T.skip && P.cursor < 0) { g.item('cap', P.x > 0 ? -70 : 70, g.H * 0.12); yield until(() => P.cursor >= 0 || !g.items.some((q) => q.kind === 'cap')); } if (T.skip) return;
+    go('bomb'); P.gauge = SEG; P.lastLit = 0; g.ring(0, g.H * 0.3, 0, 30, 24, 0, COL.PINK); g.ring(0, g.H * 0.3, 0.1, 30, 40, 0, COL.BLUE); yield until(() => P.bombT > 0); if (T.skip) return; yield 2;
+    go('grab'); P.gauge = 0.05; P.lastLit = -1; while (!T.skip && P.lit < 1) { g.item('cap', P.x > 0 ? -70 : 70, g.H * 0.12); yield until(() => P.lit > 0 || !g.items.some((q) => q.kind === 'cap')); } if (T.skip) return;
     go('bank'); const b0 = g.stats.banked; yield until(() => g.stats.banked > b0); if (T.skip) return; yield 1.2;
-    go('brk'); P.gauge = 1; for (let i = 0; i < 4; i++) g.ring(0, g.H * 0.3, i * 0.1, 26, 26 + i * 16, 0, i % 2 ? COL.PINK : COL.BLUE); yield until(() => P.brk > 0); if (T.skip) return; yield 1.8;
-    P.brk = 0; P.gauge = 0; go('bomb'); P.lv.bomb = 3; g.ring(0, g.H * 0.3, 0, 30, 24, 0, COL.PINK); yield until(() => P.bombT > 0); if (T.skip) return; yield 2;
+    go('brk'); P.gauge = 1; for (let i = 0; i < 4; i++) g.ring(0, g.H * 0.3, i * 0.1, 26, 26 + i * 16, 0, i % 2 ? COL.PINK : COL.BLUE); yield until(() => P.brk > 0); if (T.skip) return; yield 2.4;
+    go('ult'); P.gauge2 = 1; yield until(() => { if (P.brk < 2) P.brkT = Math.max(P.brkT, 5); return P.brk === 2; }); if (T.skip) return; yield 5;
+    P.endMayhem(); P.inv = 0; wipe();
     go('end'); yield 1.6;
   };
   yield* steps();
   // Hand over a clean slate so practice never affects the real run.
-  wipe(); g.items.length = g.missiles.length = 0; g.tut = null; const { x, y } = P; P.reset(); P.x = x; P.y = y; P.intro = 0; P.wasFoc = false; g.score = g.shown = 0; g.resetStats(); g.save.data.tutorial = false; g.save.write();
+  wipe(); g.items.length = g.missiles.length = 0; g.tut = null; const { x, y } = P; if (P.brk) P.endMayhem(); P.reset(); P.x = x; P.y = y; P.intro = 0; P.wasFoc = false; g.score = g.shown = 0; g.resetStats(); g.save.data.tutorial = false; g.save.write();
 }

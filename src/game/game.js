@@ -4,7 +4,7 @@ import { SpriteBatch, TextBatch, FX, FX_FRAG, BULLET_FRAG } from '../render/spri
 import { Particles } from '../render/particles.js';
 import { Bullets } from './bullets.js';
 import { Player } from './player.js';
-import { ENEMIES } from './enemies.js';
+import { ENEMIES, path } from './enemies.js';
 import { level1 } from './level1.js';
 
 export const DIFFS = {
@@ -29,7 +29,7 @@ export class Game {
   get H() { return this.rc.fieldH; }
   clear() {
     this.enemies = []; this.shots = []; this.missiles = []; this.items = []; this.chunks = []; this.beams = []; this.cos = []; this.bul.n = 0; this.boss = null; this.ts = 1; this.slowT = 0; this.slowV = 1; this.fx.clear(); this.text.live.length = 0; this.text.dtAcc = 0;
-    this.score = 0; this.shown = 0; this.nextExtend = 0; this.tut = null; this.resetStats(); this.bossMusic = false; this.over = false; this.done = false; this.nCap = 0; this.nCarrier = 0;
+    this.score = 0; this.shown = 0; this.nextExtend = 0; this.tut = null; this.resetStats(); this.bossMusic = false; this.rushT = 0; this.audio.rate(1); this.over = false; this.done = false; this.nCap = 0; this.nCarrier = 0;
   }
   resetStats() { this.stats = { kills: 0, spawned: 0, maxLock: 0, deaths: 0, bombs: 0, banked: 0, breaks: 0, graze: 0, shards: 0, time: 0 }; }
   start(diff, credits = 3) {
@@ -53,7 +53,7 @@ export class Game {
     const def = ENEMIES[type];
     const e = { type, def, x, y, vx: 0, vy: 0, t: 0, hp: (o.hp || def.hp) * this.diff.hp, rot: 0, roll: 0, flash: 0, locks: 0, lockT: 0, alive: true, hitR: def.r, seed: Math.random() * 99, boost: 0, ...o };
     e.max = e.hp; if (o.fire) e.co = new Co(o.fire(e)); if (def.init) def.init(e, this);
-    this.enemies.push(e); this.stats.spawned++; return e;
+    this.enemies.push(e); if (!e.extra) this.stats.spawned++; return e;
   }
   item(kind, x, y, vx = 0, vy = 0) { if (kind === 'sh' && this.items.length > 420) { this.stats.shards++; this.score += 100; return; } this.items.push({ kind, x: clamp(x, -225, 225), y, vx, vy, t: 0, s: Math.random() * 9 }); }
 
@@ -72,8 +72,8 @@ export class Game {
   clearNear(x, y, r) { const b = this.bul; for (let i = b.n - 1; i >= 0; i--) if (Math.hypot(b.x[i] - x, b.y[i] - y) < r) { this.item('sh', b.x[i], b.y[i]); b.kill(i); } }
   damageAll(d) { for (const e of [...this.enemies]) if (e.alive && e.y < this.H / 2 + 20) this.hurt(e, d, 1, true); }
 
-  addScore(v, mult, x, y) {
-    const pts = Math.round((v * mult * (this.player.brk === 2 ? 4 : this.player.brk ? 2 : 1) * this.diff.mult) / 10) * 10; this.score += pts;
+  addScore(v, mult, x, y, big) {
+    const pts = Math.round((v * mult * (big ? 1 + this.player.brk * .25 : [1, 2, 4][this.player.brk]) * this.diff.mult) / 10) * 10; this.score += pts;
     if (mult >= 4) this.text.pop(pts >= 1e6 ? (pts / 1e6).toFixed(1) + 'M' : String(pts), x, y, clamp(11 + mult * .35, 12, 30), mult >= 20 ? [1, .45, .15] : [1, .85, .5], .75);
     if (this.score >= this.nextExtend) { this.nextExtend = this.nextExtend < 1e7 ? 1e7 : this.nextExtend * 2.5; this.player.lives++; this.audio.play('extend'); this.ui.banner('EXTEND', 'ext'); }
   }
@@ -85,8 +85,8 @@ export class Game {
   kill(e, mult = 1) {
     if (!e.alive) return;
     if (e.onZero && e.onZero(e)) return; // bosses intercept to change phase
-    e.alive = false; e.co = null; const d = e.def, sz = d.size; this.stats.kills++; this.player.addGauge(d.gauge * (1 + Math.min(mult, 40) * .02));
-    this.addScore(d.score, d.big ? 1 + mult / 12 : mult, e.x, e.y); // bosses pay a softer volley bonus, or one kill would decide the run
+    e.alive = false; e.co = null; const d = e.def, sz = d.size; if (!e.extra) this.stats.kills++; this.player.addGauge(d.gauge * (1 + Math.min(mult, 40) * .02));
+    this.addScore(d.score, d.big ? 1 + mult / 12 : mult, e.x, e.y, d.big); // bosses pay softer volley and Mayhem bonuses, or one kill would decide the run
     this.fx.blast(e.x, e.y, sz, { ring: sz > 16 });
     const n = Math.min(60, d.shards + ((mult / 4) | 0)); for (let i = 0; i < n; i++) { const a = rand(TAU), v = rand(20, 60 + sz * 3); this.item('sh', e.x + Math.cos(a) * sz * .4, e.y + Math.sin(a) * sz * .4, Math.cos(a) * v, Math.sin(a) * v + 40); }
     for (let i = Math.min(16, (sz / 7) | 0); i--;) { const a = rand(TAU), v = rand(60, 260); if (this.chunks.length < 150) this.chunks.push({ x: e.x, y: e.y, z: 0, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: rand(-60, 160), r: rand(TAU), rv: rand(-9, 9), p: rand(TAU), pv: rand(-9, 9), t: 0, s: rand(.4, .7) + sz / 130 }); }
@@ -95,7 +95,15 @@ export class Game {
     if (sz > 30) { this.rc.shock(e.x, e.y, clamp(sz / 2200, .012, .05)); this.rc.addShake(clamp(sz / 90, .3, 1)); this.rumble(clamp(sz / 90, .3, 1), 220); this.clearNear(e.x, e.y, sz * 2.6); }
     if (sz > 55) { this.slow(.3, .35); this.rc.flash(.35, .22, .12); for (let i = 0; i < 9; i++) this.fx.blast(e.x + rand(-sz, sz), e.y + rand(-sz * .6, sz * .6), sz * rand(.35, .6), { delay: i * .07, ring: false }); }
     if (d.revenge && this.diffKey === 'unlimited' && this.canFire(e)) this.fan(e.x, e.y, this.aim(e.x, e.y), 2, .16, 150, 0, [1, .07, .42]);
+    if (this.player.brk) this.clearNear(e.x, e.y, this.player.brk === 2 ? 150 : 80); // Mayhem: every kill turns nearby bullets into gold
     e.onDeath?.(e);
+  }
+
+  /** Mayhem draws a crowd: extra drones pour in from the sides as fuel for the second bar. */
+  rush(dt) {
+    const b = this.player.brk; if (!b || (this.rushT -= dt) > 0) return; this.rushT = b === 2 ? .75 : 1.15; if (this.enemies.length > 60) return;
+    const s = Math.random() < .5 ? -1 : 1, y = rand(.1, .3), P = [[s * 1.2, y], [s * .4, y + .16], [-s * .4, y + .1], [-s * 1.25, y + rand(-.1, .2)]];
+    for (let i = 0; i < (b === 2 ? 12 : 9); i++) this.after(i * .07, () => this.spawn('drone', s * 290, this.H / 2 - y * this.H, { move: path(P, 2.6), extra: true }));
   }
 
   /* ---- Frame ---- */
@@ -105,14 +113,16 @@ export class Game {
       // Arcade-style slowdown under heavy bullet load: helps readability, feels right.
       const heavy = this.bul.n > 520 ? clamp(1 - (this.bul.n - 520) / 1600, .72, 1) : 1; this.ts = damp(this.ts, heavy, 6, raw); }
     let dt = raw * this.ts; const steps = dt > .02 ? 2 : 1; dt /= steps;
-    if (this.active) for (let i = 0; i < steps; i++) { this.tick(dt, inp); inp = { ...inp, dx: 0, dy: 0, pBank: false, pBreak: false, pBomb: false }; }
+    if (this.active) for (let i = 0; i < steps; i++) { this.tick(dt, inp); inp = { ...inp, dx: 0, dy: 0, pBank: false }; }
     this.fx.update(raw * this.ts);
+    { const b = this.active ? this.player.brk : 0, u = this.rc.mOut.uniforms; u.ca.value = damp(u.ca.value, [.01, .045, .08][b], 5, raw); u.sat.value = damp(u.sat.value, [1.08, 1.25, 1.4][b], 5, raw); }
   }
   tick(dt, inp) {
     const P = this.player, H = this.H; this.stats.time += dt;
     if (!this.over) for (const c of this.cos) c.step(dt); this.cos = this.cos.filter((c) => !c.done);
     if (this.tut) inp = this.tut.filter(inp, dt);
     if (!this.over) P.update(dt, inp);
+    this.rush(dt);
     // enemies
     for (const e of [...this.enemies]) {
       if (!e.alive) continue; e.t += dt; e.lockT += dt; e.flash = Math.max(0, e.flash - dt * 7); e.boost = Math.max(0, e.boost - dt * 3);

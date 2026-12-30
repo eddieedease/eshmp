@@ -43,7 +43,7 @@ class App {
   loop(now) {
     requestAnimationFrame((t) => this.loop(t)); const raw = Math.min(.1, (now - this.last) / 1000); this.last = now; this.gov.tick(raw); this.step(Math.min(raw, 1 / 24)); }
   step(dt, draw = true) {
-    const inp = (this.input.scale = this.rc.pxScale, this.input.frame(dt)); if (this.ui.isOpen) { inp.pBank = inp.pBreak = inp.pBomb = false; }
+    const inp = (this.input.scale = this.rc.pxScale, this.input.frame(dt)); if (this.ui.isOpen) { inp.pBank = false; }
     if (this.state !== 'pause') { this.game.update(dt, inp); this.rc.update(dt); } if (!draw) return; this.game.draw(); if (this.state !== 'title') this.ui.frame(this.game); this.rc.render();
   }
 }

@@ -1,7 +1,7 @@
 /** Keyboard, gamepad and touch merged into one state object per frame. */
-const KEYS = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', KeyZ: 'shot', KeyJ: 'shot', KeyX: 'focus', KeyK: 'focus', ShiftLeft: 'focus', ShiftRight: 'focus', KeyC: 'bank', Space: 'brk', KeyL: 'bomb', KeyV: 'bomb', Escape: 'pause', KeyP: 'pause', Enter: 'ok' };
-// Standard mapping: A shot, X/RB/RT focus, Y/LB bank, B bomb, LT break
-const PAD = { 0: 'shot', 2: 'focus', 5: 'focus', 7: 'focus', 3: 'bank', 4: 'bank', 1: 'bomb', 6: 'brk', 9: 'pause' };
+const KEYS = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', KeyJ: 'shot', KeyK: 'focus', KeyL: 'bank', Space: 'ok', Escape: 'pause', KeyP: 'pause', Enter: 'ok' };
+// Standard mapping: A shot, X/RB/RT focus, B/Y/LB/LT bank
+const PAD = { 0: 'shot', 2: 'focus', 5: 'focus', 7: 'focus', 3: 'bank', 4: 'bank', 1: 'bank', 6: 'bank', 9: 'pause' };
 
 export class Input {
   constructor(save) {
@@ -9,7 +9,7 @@ export class Input {
     addEventListener('keydown', (e) => {
       const a = KEYS[e.code]; if (!a) return; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); this.setDevice('key');
       if (!e.repeat) { if (!this.k[a]) this.edge[a] = true; this.k[e.code] = true; }
-      const n = { l: 'left', r: 'right', u: 'up', d: 'down', shot: 'ok', ok: 'ok', brk: 'ok', focus: 'back', pause: 'pause' }[a]; if (n && !(e.repeat && (n === 'ok' || n === 'back' || n === 'pause'))) this.nav(n);
+      const n = { l: 'left', r: 'right', u: 'up', d: 'down', shot: 'ok', ok: 'ok', focus: 'back', pause: 'pause' }[a]; if (n && !(e.repeat && (n === 'ok' || n === 'back' || n === 'pause'))) this.nav(n);
     });
     addEventListener('keyup', (e) => { this.k[e.code] = false; });
     addEventListener('blur', () => { this.k = {}; this.fingers.clear(); this.touch.focus = false; this.btn = {}; document.querySelectorAll('.tb.on').forEach((b) => b.classList.remove('on')); });
@@ -34,14 +34,15 @@ export class Input {
     const now = {}; p.buttons.forEach((b, i) => { if (b.pressed || b.value > .4) { const a = PAD[i]; if (a) now[a] = true; } });
     let x = p.axes[0] || 0, y = -(p.axes[1] || 0); const m = Math.hypot(x, y), dz = .16; if (m < dz) x = y = 0; else { const k = Math.min(1, (m - dz) / (.92 - dz)) / m; x *= k; y *= k; }
     const b = (i) => p.buttons[i]?.pressed; if (b(14)) x = -1; if (b(15)) x = 1; if (b(12)) y = 1; if (b(13)) y = -1; if (b(12) || b(13) || b(14) || b(15)) { const l = Math.hypot(x, y) || 1; if (l > 1) { x /= l; y /= l; } } this.ax = [x, y];
-    for (const a in now) if (!this.pad[a]) { this.edge[a] = true; const n = { shot: 'ok', bomb: 'back', pause: 'pause' }[a]; if (n) this.nav(n); }
+    for (const a in now) if (!this.pad[a]) { this.edge[a] = true; const n = { shot: 'ok', pause: 'pause' }[a]; if (n) this.nav(n); }
+    if (b(1) && !this.b1) this.nav('back'); this.b1 = b(1);
     if (Object.keys(now).length || m > .3) this.setDevice('pad'); this.pad = now;
     const dir = y > .55 ? 'up' : y < -.55 ? 'down' : x < -.55 ? 'left' : x > .55 ? 'right' : null; if (dir !== this.rep.d) { this.rep = { d: dir, t: .38 }; if (dir) this.nav(dir); } else if (dir && (this.rep.t -= dt) < 0) { this.rep.t = .11; this.nav(dir); }
   }
   frame(dt) {
     this.pollPad(dt); let mx = (this.down('r') ? 1 : 0) - (this.down('l') ? 1 : 0), my = (this.down('u') ? 1 : 0) - (this.down('d') ? 1 : 0); if (mx && my) { mx *= .7071; my *= .7071; } if (!mx && !my) [mx, my] = this.ax;
     const s = this.save.data, touching = this.fingers.size > 0, t = this.touch, sens = (s.sens || 1.3) / this.scale, focus = this.down('focus') || this.fingers.size > 1;
-    const o = { mx, my, dx: t.dx * sens, dy: t.dy * sens, shot: this.down('shot') || s.autofire || touching || this.device === 'touch', focus, pBank: !!this.edge.bank, pBreak: !!this.edge.brk, pBomb: !!this.edge.bomb };
+    const o = { mx, my, dx: t.dx * sens, dy: t.dy * sens, shot: this.down('shot') || s.autofire || touching || this.device === 'touch', focus, pBank: !!this.edge.bank };
     t.dx = t.dy = 0; this.edge = {}; return o;
   }
   rumble(p, ms) {
